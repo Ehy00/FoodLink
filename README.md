@@ -128,7 +128,7 @@ Full details, with the file that implements each control, are in [docs/SECURITY.
 
 ## Provider checks
 
-The North Alabama goal is 50 distinct locations with current distribution addresses, hours, and eligibility confirmed by their providers. The first expansion adds seven locations and corrects two Huntsville records. [The source records](src/data/north-alabama-listings.ts) retain public links and dates checked. A public-source check is separate from a phone or email confirmation. If a provider doesn't publish document requirements, FoodLink shows that they're unknown.
+The pilot retains the original Huntsville listings and includes five locations each in Madison, Athens, and Decatur. [The source records](src/data/north-alabama-listings.ts) retain public links and dates checked. A public-source check is separate from a phone or email confirmation. If hours conflict or a provider doesn't publish document requirements, the listing explains what to confirm before visiting.
 
 ## Legacy seed data
 
