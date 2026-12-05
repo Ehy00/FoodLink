@@ -43,7 +43,10 @@ function Row({ icon, title, children }: { icon: ReactNode; title: string; childr
   );
 }
 
-export function ListingDetail({ listing }: { listing: ListingView }) {
+export function ListingDetail({ listing, sourceCheck }: {
+  listing: ListingView;
+  sourceCheck?: { checkedOn: string; eligibilityUrl?: string; addressUrl?: string };
+}) {
   const { t, lang } = useI18n();
   const router = useRouter();
   const { origin } = useSearch();
@@ -201,6 +204,16 @@ export function ListingDetail({ listing }: { listing: ListingView }) {
               <a href={listing.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
                 {new URL(listing.sourceUrl).hostname.replace(/^www\./, "")}
               </a>
+            </p>
+          )}
+          {sourceCheck && (
+            <p className="flex flex-wrap gap-x-3 gap-y-1">
+              <span>{t("detail.sourceChecked", {
+                date: new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" })
+                  .format(new Date(`${sourceCheck.checkedOn}T00:00:00Z`)),
+              })}</span>
+              {sourceCheck.eligibilityUrl && <a href={sourceCheck.eligibilityUrl} target="_blank" rel="noopener noreferrer" className="underline">{t("detail.eligibilitySource")}</a>}
+              {sourceCheck.addressUrl && <a href={sourceCheck.addressUrl} target="_blank" rel="noopener noreferrer" className="underline">{t("detail.addressSource")}</a>}
             </p>
           )}
         </footer>

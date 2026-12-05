@@ -12,6 +12,6 @@ export async function POST(request: Request): Promise<Response> {
   const body = await readJson(request, eventsSchema);
   if (body.response) return body.response;
 
-  const point = body.data.origin ?? zipToPoint(body.data.zip);
+  const point = zipToPoint(body.data.zip) ?? body.data.origin;
   return json({ events: await getUpcomingEvents(point) });
 }

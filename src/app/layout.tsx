@@ -15,8 +15,8 @@ import { getLang } from "@/lib/i18n/server";
 export const metadata: Metadata = {
   title: "FoodLink Alabama: find food near you",
   description:
-    "Free, no-sign-up guide to verified food banks, pantries and free meals in Huntsville and Madison County. We never track who you are.",
-  // Keep the prototype out of search engines: its data is sample data.
+    "Find food pantries and free meals in Huntsville, Madison, Athens, and Decatur. No account required.",
+  // Keep the pilot out of search engines while provider checks are still in progress.
   robots: { index: false, follow: false },
   // OpenStreetMap requires web tile requests to include a valid Referer.
   // strict-origin-when-cross-origin sends only this site's origin to the tile

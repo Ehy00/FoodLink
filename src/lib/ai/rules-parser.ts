@@ -4,7 +4,7 @@
 // network, so the demo never depends on wifi, and it is the safety net when
 // the language model is slow or unavailable.
 
-import { PILOT_ZIPS } from "../geo";
+import { FOODLINK_CITY_ZIPS, PILOT_ZIPS } from "../geo";
 import type { Audience, Lang, Offer, ParseResult, SearchTags } from "../types";
 
 /** Lowercase and strip accents so "niños" and "ninos" match the same rule. */
@@ -204,11 +204,14 @@ export function detectLang(text: string): Lang {
   return ranked[0][1] > 0 ? ranked[0][0] : "en";
 }
 
-/** Pull a 5-digit ZIP out of free text. Prefers a pilot-area ZIP if several appear. */
+/** Prefer an explicit ZIP, followed by one unambiguous city in the service area. */
 export function extractZip(text: string): string | null {
   const all = text.match(/\b\d{5}\b/g);
-  if (!all) return null;
-  return all.find((z) => z in PILOT_ZIPS) ?? all[0];
+  if (all) return all.find((z) => z in PILOT_ZIPS) ?? all[0];
+  const matchingCities = Object.entries(FOODLINK_CITY_ZIPS).filter(([city]) =>
+    new RegExp(`\\b${city}\\b(?!\\s+county\\b)`, "i").test(text),
+  );
+  return matchingCities.length === 1 ? matchingCities[0][1] : null;
 }
 
 function matchAll<T>(rules: Rule<T>[], text: string): T[] {

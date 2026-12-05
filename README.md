@@ -2,7 +2,7 @@
 
 **Team 2 · SDG 2: Zero Hunger · CS 410 prototype**
 
-A free, no-sign-up website that uses AI to find verified food help near you, without tracking who you are. This is the working prototype for the Huntsville / Madison County pilot described in the team's slides.
+A free, no-sign-up website that helps residents find food in Huntsville, Madison, Athens, and Decatur, Alabama.
 
 | Open FoodLink | Ask in plain words | Get food |
 | --- | --- | --- |
@@ -126,7 +126,11 @@ Full details, with the file that implements each control, are in [docs/SECURITY.
 | Rate limits and input checks stop bots and injection attacks | Sliding-window limits on every endpoint. Every request body is validated against a schema. Every SQL query is parameterized. Strict Content Security Policy |
 | Reports go to a human reviewer | Reports and submissions land in the review queue. Every decision is written to an audit log |
 
-## What is real and what is not
+## Provider checks
+
+The North Alabama goal is 50 distinct locations with current distribution addresses, hours, and eligibility confirmed by their providers. The first expansion adds seven locations and corrects two Huntsville records. [The source records](src/data/north-alabama-listings.ts) retain public links and dates checked. A public-source check is separate from a phone or email confirmation. If a provider doesn't publish document requirements, FoodLink shows that they're unknown.
+
+## Legacy seed data
 
 | | Status |
 | --- | --- |
@@ -137,7 +141,7 @@ Full details, with the file that implements each control, are in [docs/SECURITY.
 | Map pin positions | US Census geocoder, except six pins placed by hand and marked "approximate location" |
 | ZIP code centre points | Approximate |
 
-Before a real pilot, replace `src/data/seed-listings.ts` with the team's verified dataset.
+Before a real pilot, confirm the remaining records with their providers and replace the legacy sample freshness data in `src/data/seed-listings.ts`.
 
 ## Known limitations
 

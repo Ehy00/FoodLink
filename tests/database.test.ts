@@ -83,6 +83,27 @@ describe("seed data", () => {
     const columns = (await query<{ name: string }>("SELECT name FROM pragma_table_info('confirmations')")).map((c) => c.name);
     expect(columns).toEqual(["id", "listing_id", "created_day"]);
   });
+
+  it("adds regional resources on an existing database without republishing archived entries", async () => {
+    await run("DELETE FROM listings WHERE id = 'community-table-athens'");
+    await run("UPDATE listings SET status = 'archived' WHERE id = 'st-johns-decatur-beans-rice'");
+    await useDatabaseForTests(databaseUrl);
+    const table = await getListingView("community-table-athens");
+    expect(table).toMatchObject({ city: "Athens", idRequired: "yes", sourceUrl: "https://communitytableathens.org/assistance/" });
+    expect(table?.lastVerifiedAt.slice(0, 10)).toBe("2026-12-05");
+    expect(await getListingView("st-johns-decatur-beans-rice")).toBeNull();
+    await run("UPDATE listings SET status = 'published' WHERE id = 'st-johns-decatur-beans-rice'");
+  });
+
+  it("corrects the old HAP address and ranks Athens and Decatur listings near their ZIPs", async () => {
+    expect(await getListingView("huntsville-assistance-program")).toMatchObject({ address: "206 Beirne Ave NE" });
+    for (const [zip, city] of [["35611", "Athens"], ["35601", "Decatur"]]) {
+      const origin = zipToPoint(zip);
+      expect(origin).not.toBeNull();
+      const { matches } = await searchListings(tags({ zip }), origin);
+      expect(matches[0]?.city).toBe(city);
+    }
+  });
 });
 
 describe("search API logic", () => {
