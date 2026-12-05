@@ -34,7 +34,8 @@ export async function POST(request: Request): Promise<Response> {
     const parsed = await parseRequest(text);
     const tags = continueConversation ? mergeConversation(previousTags, parsed.tags) : parsed.tags;
 
-    const point = origin ?? zipToPoint(tags.zip);
+    const zipPoint = zipToPoint(tags.zip);
+    const point = zipPoint ?? origin;
     const result = await searchListings(tags, point);
 
     return json({
@@ -43,7 +44,7 @@ export async function POST(request: Request): Promise<Response> {
       engine: parsed.engine,
       lang: parsed.lang,
       origin: point,
-      originKind: origin ? "device" : point ? "zip" : "none",
+      originKind: zipPoint ? "zip" : origin ? "device" : "none",
       zipOutsidePilot: !!tags.zip && !(tags.zip in PILOT_ZIPS),
     });
   } catch (error) {

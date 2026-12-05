@@ -18,14 +18,14 @@ export async function POST(request: Request): Promise<Response> {
     if (body.response) return body.response;
     const { tags, origin } = body.data;
 
-    // A device location (already rounded on the device) wins over a typed ZIP.
-    const point = origin ?? zipToPoint(tags.zip);
+    const zipPoint = zipToPoint(tags.zip);
+    const point = zipPoint ?? origin;
     const result = await searchListings(tags, point);
 
     return json({
       ...result,
       origin: point,
-      originKind: origin ? "device" : point ? "zip" : "none",
+      originKind: zipPoint ? "zip" : origin ? "device" : "none",
       zipOutsidePilot: !!tags.zip && !(tags.zip in PILOT_ZIPS),
     });
   } catch (error) {

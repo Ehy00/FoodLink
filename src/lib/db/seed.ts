@@ -2,6 +2,7 @@
 // Runs automatically at startup. Retires obsolete demo data before seeding.
 
 import type { Client } from "@libsql/client";
+import { NORTH_ALABAMA_LISTINGS } from "@/data/north-alabama-listings";
 import { SEED_LISTINGS, SOURCES } from "@/data/seed-listings";
 import { screenWithRules } from "../ai/screening";
 import { localDay } from "../hours";
@@ -106,6 +107,35 @@ async function seedUsers(c: Client, now: Date): Promise<boolean> {
   return organizerSeeded;
 }
 
+async function loadCheckedListings(c: Client, nowIso: string): Promise<void> {
+  await c.batch(NORTH_ALABAMA_LISTINGS.map((listing) => ({
+    sql: `INSERT INTO listings (
+            id, name, type, address, city, zip, lat, lng, geo_approx, phone,
+            hours_json, hours_note_en, hours_note_es, eligibility_en, eligibility_es,
+            id_required, appointment_required, wheelchair, offers_json, audiences_json,
+            source_url, last_verified_at, status, created_at, updated_at
+          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'unknown',?,?,?,?,'published',?,?)
+          ON CONFLICT (id) DO UPDATE SET
+            name = excluded.name, address = excluded.address, city = excluded.city, zip = excluded.zip,
+            lat = excluded.lat, lng = excluded.lng, geo_approx = excluded.geo_approx, phone = excluded.phone,
+            hours_json = excluded.hours_json, hours_note_en = excluded.hours_note_en,
+            hours_note_es = excluded.hours_note_es, eligibility_en = excluded.eligibility_en,
+            eligibility_es = excluded.eligibility_es, id_required = excluded.id_required,
+            appointment_required = excluded.appointment_required, source_url = excluded.source_url,
+            last_verified_at = excluded.last_verified_at, updated_at = excluded.updated_at
+          WHERE listings.source_url = ? AND listings.status = 'published'
+            AND listings.updated_at = listings.created_at`,
+    args: [
+      listing.id, listing.name, listing.type, listing.address, listing.city, listing.zip, listing.lat, listing.lng,
+      listing.geoApprox ? 1 : 0, listing.phone, JSON.stringify(listing.hours), listing.hoursNoteEn ?? null,
+      listing.hoursNoteEs ?? null, listing.eligibilityEn, listing.eligibilityEs, listing.idRequired,
+      listing.appointmentRequired ? 1 : 0, JSON.stringify(listing.offers), JSON.stringify(listing.audiences),
+      listing.sourceUrl, `${listing.checkedOn}T06:00:00.000Z`, nowIso, nowIso,
+      listing.replacesSourceUrl ?? null,
+    ],
+  })), "write");
+}
+
 export async function seedDatabase(c: Client, now: Date = new Date()): Promise<void> {
   const nowIso = now.toISOString();
   // The old fixture used a reserved ID. Archive it without deleting any history.
@@ -115,7 +145,10 @@ export async function seedDatabase(c: Client, now: Date = new Date()): Promise<v
     args: [nowIso],
   });
   const existing = await c.execute("SELECT COUNT(*) AS n FROM listings");
-  if (Number(existing.rows[0].n) > 0) return;
+  if (Number(existing.rows[0].n) > 0) {
+    await loadCheckedListings(c, nowIso);
+    return;
+  }
 
   const staffDemoEnabled = !!process.env.FOODLINK_DATA_KEY;
   const organizerSeeded = staffDemoEnabled ? await seedUsers(c, now) : false;
@@ -140,6 +173,7 @@ export async function seedDatabase(c: Client, now: Date = new Date()): Promise<v
       ],
     });
   }
+  await loadCheckedListings(c, nowIso);
 
   // Demo "Yes, I got food" confirmations (listing id and day only).
   const today = localDay(now);

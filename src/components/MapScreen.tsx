@@ -4,6 +4,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
+import { FOODLINK_CITY_ZIPS } from "@/lib/geo";
 import { useI18n } from "./I18nProvider";
 import { EMPTY_TAGS, useSearch } from "./SearchProvider";
 import { activeTags } from "./TagBar";
@@ -32,12 +33,26 @@ export function MapScreen() {
         <p className="mt-0.5 text-sm text-muted">
           {filters.length > 0 ? filters.map((f) => f.label).join(" · ") : t("ai.summary.all")}
         </p>
+        <div role="group" aria-label={t("map.browseCity")} className="mt-3 flex flex-wrap gap-2">
+          {Object.entries(FOODLINK_CITY_ZIPS).map(([city, zip]) => (
+            <button
+              key={city}
+              type="button"
+              aria-pressed={s.tags.zip === zip}
+              onClick={() => void search({ ...EMPTY_TAGS, zip })}
+              className="min-h-10 rounded-full border border-mint-line bg-paper px-3 text-sm font-semibold text-forest aria-pressed:bg-forest aria-pressed:text-white"
+            >
+              {city}
+            </button>
+          ))}
+        </div>
       </header>
       <div className="relative flex min-h-[60dvh] flex-1 flex-col">
         {status === "ready" ? (
           <MapView
             listings={all}
             origin={s.origin}
+            originLabel={s.originKind === "zip" ? t("map.zipCenter") : undefined}
             className="h-[calc(100dvh-11rem)] min-h-[60dvh]"
             focusOriginOnReady
             refreshKey={`map-page:${s.origin?.lat ?? "none"}:${s.origin?.lng ?? "none"}:${all.length}`}

@@ -52,6 +52,14 @@ describe("rule-based request parser", () => {
     expect(extractZip("no zip here")).toBeNull();
   });
 
+  it("centers city searches without replacing an explicit ZIP or guessing between cities", () => {
+    expect(extractZip("groceries in Athens")).toBe("35611");
+    expect(extractZip("pantry in Decatur")).toBe("35601");
+    expect(extractZip("food in Madison 35756")).toBe("35756");
+    expect(extractZip("pantries in Athens or Decatur")).toBeNull();
+    expect(extractZip("food in Madison County")).toBeNull();
+  });
+
   it("detects language", () => {
     expect(detectLang("¿Dónde hay comida gratis?")).toBe("es");
     expect(detectLang("where can I get free food today")).toBe("en");

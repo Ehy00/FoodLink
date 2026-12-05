@@ -30,6 +30,7 @@ function pinSvg(color: string, label?: string, active = false): string {
 interface Props {
   listings: ListingView[];
   origin: Point | null;
+  originLabel?: string;
   className?: string;
   height?: number | string;
   listingKinds?: Record<string, MapListingKind>;
@@ -50,6 +51,7 @@ interface Props {
 export default function MapView({
   listings,
   origin,
+  originLabel,
   className = "h-64",
   height,
   listingKinds,
@@ -279,8 +281,8 @@ export default function MapView({
       if (origin) {
         L.marker([origin.lat, origin.lng], {
           icon: L.divIcon({ className: "", html: '<div class="fl-you"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }),
-          title: t("map.you"),
-          alt: t("map.you"),
+          title: originLabel ?? t("map.you"),
+          alt: originLabel ?? t("map.you"),
           interactive: false,
           keyboard: false,
         }).addTo(map);
@@ -331,6 +333,7 @@ export default function MapView({
     listings.map((l) => `${l.id}:${listingKinds?.[l.id] ?? ""}:${rankById?.[l.id] ?? ""}`).join(","),
     origin?.lat,
     origin?.lng,
+    originLabel,
     locked,
     singleZoom,
     zoomButtons,

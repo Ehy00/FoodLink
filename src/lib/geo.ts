@@ -6,7 +6,7 @@ export interface Point {
   lng: number;
 }
 
-/** Approximate centroids for Madison County, AL ZIP codes (pilot area). */
+/** Approximate starting points for ZIP codes in FoodLink’s North Alabama coverage area. */
 export const PILOT_ZIPS: Record<string, Point & { place: string }> = {
   "35801": { lat: 34.726, lng: -86.567, place: "Huntsville" },
   "35802": { lat: 34.668, lng: -86.56, place: "Huntsville" },
@@ -32,13 +32,25 @@ export const PILOT_ZIPS: Record<string, Point & { place: string }> = {
   "35762": { lat: 34.784, lng: -86.572, place: "Normal" },
   "35763": { lat: 34.6, lng: -86.46, place: "Owens Cross Roads" },
   "35773": { lat: 34.9, lng: -86.7, place: "Toney" },
+  "35611": { lat: 34.805, lng: -86.972, place: "Athens" },
+  "35613": { lat: 34.789, lng: -86.897, place: "Athens" },
+  "35614": { lat: 34.863, lng: -87.055, place: "Athens" },
+  "35601": { lat: 34.606, lng: -86.979, place: "Decatur" },
+  "35603": { lat: 34.551, lng: -86.986, place: "Decatur" },
 };
+
+export const FOODLINK_CITY_ZIPS = {
+  Huntsville: "35801",
+  Madison: "35758",
+  Athens: "35611",
+  Decatur: "35601",
+} as const;
 
 /** Downtown Huntsville: the default map centre when no location is given. */
 export const DEFAULT_CENTER: Point = { lat: 34.7304, lng: -86.5861 };
 
-/** Generous box around Madison County used to sanity-check coordinates. */
-export const PILOT_BOUNDS = { minLat: 34.45, maxLat: 35.05, minLng: -86.95, maxLng: -86.25 };
+/** Bounding box for the supported cities and existing community listings. */
+export const PILOT_BOUNDS = { minLat: 34.45, maxLat: 35.05, minLng: -87.17, maxLng: -86.25 };
 
 export function isInPilotBounds(p: Point): boolean {
   return (
