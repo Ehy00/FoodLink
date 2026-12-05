@@ -33,7 +33,7 @@ The database is created and filled with the pilot listings the first time a page
 
 **Demo accounts.** `npm run setup` writes three accounts into `.env.local`: an organizer, a reviewer, and a new organizer who has not set up two-step sign-in yet. Their emails and passwords are in that file, which is never committed. For the 6-digit code, run `npm run demo:codes`, or scan the QR code during enrollment with any authenticator app.
 
-**Turning on the language model (optional).** Put an Anthropic API key in `.env.local` as `ANTHROPIC_API_KEY`. Without a key the app uses its built-in rule-based parser, so the demo works with no key, no cost and no wifi.
+**Turning on the language model (optional).** Set `OPENAI_API_KEY` in `.env.local` to use OpenAI for search parsing and listing screening. If only `ANTHROPIC_API_KEY` is set, FoodLink uses Anthropic. Set `FOODLINK_AI_MODEL` to override the selected provider's default model. Without an API key, FoodLink uses its built-in rules.
 
 See [docs/DEMO.md](docs/DEMO.md) for a 5-minute walkthrough that follows the slides.
 

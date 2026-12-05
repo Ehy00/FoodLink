@@ -3,3 +3,4 @@
 process.env.FOODLINK_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
 process.env.FOODLINK_AI_MODE = "rules";
 delete process.env.ANTHROPIC_API_KEY;
+delete process.env.OPENAI_API_KEY;
