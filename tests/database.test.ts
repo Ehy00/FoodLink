@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { query, queryOne, run, useDatabaseForTests } from "@/lib/db/client";
+import { SEED_LISTINGS } from "@/data/seed-listings";
 import { getAlerts, getListingView, getPublishedListings, getUpcomingEvents, searchListings } from "@/lib/db/listings";
 import {
   addConfirmation,
@@ -64,6 +65,16 @@ beforeAll(async () => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("seed data", () => {
+  it("retains the Huntsville listings and provides five resources in each expansion city", async () => {
+    const listings = await getPublishedListings();
+    const originalHuntsvilleIds = SEED_LISTINGS.filter((listing) => listing.city === "Huntsville").map((listing) => listing.id);
+    expect(listings.filter((listing) => listing.city === "Huntsville").map((listing) => listing.id))
+      .toEqual(expect.arrayContaining(originalHuntsvilleIds));
+    for (const city of ["Madison", "Athens", "Decatur"]) {
+      expect(listings.filter((listing) => listing.city === city)).toHaveLength(5);
+    }
+  });
+
   it("loads the pilot listings with complete, in-area records", async () => {
     const listings = await getPublishedListings();
     expect(listings.length).toBeGreaterThanOrEqual(25);
