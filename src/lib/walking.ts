@@ -1,5 +1,7 @@
 import type { Point } from "./geo";
 
+export const MAX_FIX_ERROR_METERS = 50;
+
 export type WalkCoordinate = [lng: number, lat: number];
 
 export interface WalkingRoute {

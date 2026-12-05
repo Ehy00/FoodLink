@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { LngLatBounds, Map, NavigationControl, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import type { Point } from "@/lib/geo";
-import type { WalkingRoute, WalkPosition } from "@/lib/walking";
+import { MAX_FIX_ERROR_METERS, type WalkingRoute, type WalkPosition } from "@/lib/walking";
 import { useI18n } from "./I18nProvider";
 
 type Props = {
@@ -144,11 +144,12 @@ export default function WalkMap({ destination, route, position, tilted, followin
 
   useEffect(() => {
     if (status !== "ready" || !position || !following) return;
+    const precise = position.accuracy <= MAX_FIX_ERROR_METERS;
     map.current?.easeTo({
       center: [position.lng, position.lat],
-      zoom: 17.5,
+      zoom: precise ? 17.5 : 17.5 - Math.log2(position.accuracy / MAX_FIX_ERROR_METERS),
       pitch: tilted ? 55 : 0,
-      ...(tilted && position.heading !== null ? { bearing: position.heading } : {}),
+      ...(precise && tilted && position.heading !== null ? { bearing: position.heading } : {}),
       duration: 600,
     });
   }, [position, following, tilted, status]);

@@ -6,10 +6,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, postJson } from "@/lib/client-api";
 import { directionsUrl } from "@/lib/format";
-import { haversineMiles, zipToPoint, type Point } from "@/lib/geo";
+import { haversineMiles, isInPilotBounds, zipToPoint, type Point } from "@/lib/geo";
 import type { Key } from "@/lib/i18n/dictionary";
 import type { ListingView } from "@/lib/types";
-import { distanceFromRoute, type WalkingRoute, type WalkPosition } from "@/lib/walking";
+import { distanceFromRoute, MAX_FIX_ERROR_METERS, type WalkingRoute, type WalkPosition } from "@/lib/walking";
 import { useI18n } from "./I18nProvider";
 import { useSearch } from "./SearchProvider";
 
@@ -20,17 +20,18 @@ const WalkMap = dynamic(() => import("./WalkMap"), {
 
 const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-paper px-4 text-sm font-bold text-ink hover:bg-mint disabled:opacity-50";
 const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-forest px-5 text-sm font-bold text-white hover:bg-forest-dark disabled:opacity-50";
-const MAX_FIX_ERROR_METERS = 50;
-const DEMO_DURATION_MS = 30_000;
+const MAX_ESTIMATE_METERS = 2_500;
+const MAX_ESTIMATE_ROUTE_METERS = 1_000;
+type RouteOrigin = "zip" | "estimate" | "live";
 
-export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoEnabled: boolean }) {
+export function LiveWalk({ listing }: { listing: ListingView }) {
   const { t, lang } = useI18n();
   const { tags } = useSearch();
-  const [zip, setZip] = useState(demoEnabled ? "35805" : (tags.zip ?? ""));
+  const [zip, setZip] = useState(tags.zip ?? "");
   const [route, setRoute] = useState<WalkingRoute | null>(null);
+  const [routeOrigin, setRouteOrigin] = useState<RouteOrigin>("zip");
   const [position, setPosition] = useState<WalkPosition | null>(null);
   const [walking, setWalking] = useState(false);
-  const [demo, setDemo] = useState<"idle" | "playing" | "complete">("idle");
   const [following, setFollowing] = useState(false);
   const [tilted, setTilted] = useState(false);
   const [offRoute, setOffRoute] = useState(false);
@@ -44,7 +45,7 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
   const invalidateRouteRequest = useCallback(() => { requestId.current++; }, []);
   useEffect(() => invalidateRouteRequest, [invalidateRouteRequest]);
 
-  const loadRoute = useCallback(async (origin: Point) => {
+  const loadRoute = useCallback(async (origin: Point, originType: RouteOrigin) => {
     const current = ++requestId.current;
     setBusy(true);
     setError(null);
@@ -54,8 +55,9 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
         origin: { lat: origin.lat, lng: origin.lng },
       });
       if (current !== requestId.current) return;
-      routeRef.current = next;
+      routeRef.current = originType === "live" ? next : null;
       setRoute(next);
+      setRouteOrigin(originType);
       setOffRoute(false);
     } catch (reason) {
       if (current === requestId.current) {
@@ -80,19 +82,29 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
         const goodFix = next.accuracy <= MAX_FIX_ERROR_METERS;
         setWeakSignal(!goodFix);
         if (!goodFix) {
+          previous = null;
+          const usableEstimate = next.accuracy <= MAX_ESTIMATE_METERS && isInPilotBounds(next);
+          setPosition(usableEstimate ? next : null);
           offRouteFixes = 0;
           setOffRoute(false);
           return;
         }
         const movedMeters = previous ? haversineMiles(previous, next) * 1609.344 : Infinity;
-        if (movedMeters >= 3) {
+        if (movedMeters >= 3 || Math.abs(next.accuracy - (previous?.accuracy ?? 0)) >= 5) {
           setPosition(next);
           previous = next;
         }
 
         if (firstFix) {
           firstFix = false;
-          if (haversineMiles(next, { lat, lng }) > 0.015) void loadRoute(next);
+          if (haversineMiles(next, { lat, lng }) > 0.015) {
+            void loadRoute(next, "live");
+          } else {
+            invalidateRouteRequest();
+            setRoute(null);
+            setBusy(false);
+            setError(null);
+          }
         }
         const current = routeRef.current;
         if (current !== comparedRoute) {
@@ -114,6 +126,10 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
           setPosition(null);
           setError("walk.locationDenied");
         } else {
+          previous = null;
+          offRouteFixes = 0;
+          setOffRoute(false);
+          setPosition(null);
           setWeakSignal(true);
         }
       },
@@ -125,35 +141,6 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
     };
   }, [invalidateRouteRequest, lat, lng, loadRoute, walking]);
 
-  useEffect(() => {
-    if (demo !== "playing" || !route) return;
-    const points = route.coordinates.map(([lng, lat]) => ({ lng, lat }));
-    const distances = [0];
-    for (let i = 1; i < points.length; i++) {
-      distances.push(distances[i - 1] + haversineMiles(points[i - 1], points[i]));
-    }
-
-    const startedAt = performance.now();
-    let segment = 1;
-    const timer = window.setInterval(() => {
-      const progress = Math.min(1, (performance.now() - startedAt) / DEMO_DURATION_MS);
-      const distance = distances[distances.length - 1] * progress;
-      while (segment < points.length - 1 && distances[segment] <= distance) segment++;
-      const start = points[segment - 1];
-      const end = points[segment];
-      const length = distances[segment] - distances[segment - 1];
-      const fraction = length > 0 ? (distance - distances[segment - 1]) / length : 1;
-      setPosition({
-        lat: start.lat + (end.lat - start.lat) * fraction,
-        lng: start.lng + (end.lng - start.lng) * fraction,
-        accuracy: 0,
-        heading: null,
-      });
-      if (progress === 1) setDemo("complete");
-    }, 500);
-    return () => window.clearInterval(timer);
-  }, [demo, route]);
-
   const pauseFollow = useCallback(() => setFollowing(false), []);
 
   function preview(event: FormEvent<HTMLFormElement>) {
@@ -163,7 +150,7 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
       setError("walk.zipError");
       return;
     }
-    void loadRoute(origin);
+    void loadRoute(origin, "zip");
   }
 
   function start() {
@@ -180,21 +167,6 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
     setTilted(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
-  function startDemo() {
-    if (!route) return;
-    const [lng, lat] = route.coordinates[0];
-    setPosition({ lng, lat, accuracy: 0, heading: null });
-    setFollowing(true);
-    setTilted(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    setDemo("playing");
-  }
-
-  function endDemo() {
-    setDemo("idle");
-    setPosition(null);
-    setFollowing(false);
-  }
-
   function end() {
     invalidateRouteRequest();
     routeRef.current = null;
@@ -209,7 +181,8 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
     setError(null);
   }
 
-  const atDestination = position && haversineMiles(position, listing) * 1609.344 < Math.max(25, position.accuracy);
+  const estimate = position && weakSignal ? position : null;
+  const atDestination = position && !weakSignal && haversineMiles(position, listing) * 1609.344 < Math.max(25, position.accuracy);
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-8 pt-5 sm:px-6">
@@ -219,7 +192,6 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-semibold text-ink">{t("walk.title")}</h1>
-          {demoEnabled && <p className="mt-1 text-sm font-semibold text-forest">{t("walk.demoLabel")}</p>}
           <p className="mt-1 font-bold text-ink">{listing.name}</p>
           <p className="flex items-center gap-1.5 text-sm text-muted">
             <MapPin className="h-4 w-4 shrink-0" aria-hidden /> {listing.address}, {listing.city}
@@ -241,35 +213,33 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
                 minutes: Math.max(1, Math.round(route.durationSeconds / 60)),
                 miles: new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(route.distanceMeters / 1609.344),
               })}
-              {!walking && <span className="text-xs font-medium text-muted">{t("walk.fromZip")}</span>}
+              {routeOrigin !== "live" && <span className="text-xs font-medium text-muted">{t(routeOrigin === "zip" ? "walk.fromZip" : "walk.fromEstimate")}</span>}
             </p>
           )}
           {walking && !position && !weakSignal && <p className="text-sm text-muted">{t("walk.locating")}</p>}
-          {walking && weakSignal && <p className="text-sm text-muted">{t("walk.weak")}</p>}
+          {walking && weakSignal && (
+            <p className="text-sm text-muted">
+              {estimate ? t("walk.estimate", { meters: Math.ceil(estimate.accuracy) }) : t("walk.weak")}
+            </p>
+          )}
           {walking && atDestination && <p className="text-sm font-bold text-forest">{t("walk.near")}</p>}
           {walking && offRoute && !atDestination && <p className="text-sm text-ink">{t("walk.offRoute")}</p>}
           {error && <p role="alert" className="text-sm font-medium text-danger">{t(error)}</p>}
         </div>
-        {demo !== "idle" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {demo === "complete" && <p role="status" className="w-full text-sm font-bold text-forest">{t("walk.demoComplete")}</p>}
-            {!following && (
-              <button className={secondary} type="button" onClick={() => setFollowing(true)}>
-                <LocateFixed className="h-4 w-4" aria-hidden /> {t("walk.recenter")}
-              </button>
-            )}
-            {demo === "complete" && <button className={primary} type="button" onClick={startDemo}>{t("walk.demoReplay")}</button>}
-            <button className={secondary} type="button" onClick={endDemo}>{t("walk.demoEnd")}</button>
-          </div>
-        ) : walking ? (
+        {walking ? (
           <div className="flex flex-wrap gap-2">
             {position && !following && (
               <button className={secondary} type="button" onClick={() => setFollowing(true)}>
                 <LocateFixed className="h-4 w-4" aria-hidden /> {t("walk.recenter")}
               </button>
             )}
-            {position && !weakSignal && !atDestination && (offRoute || !route) && (
-              <button className={primary} type="button" disabled={busy} onClick={() => void loadRoute(position)}>
+            {estimate && estimate.accuracy <= MAX_ESTIMATE_ROUTE_METERS && (!route || routeOrigin !== "live") && (
+              <button className={secondary} type="button" disabled={busy} onClick={() => void loadRoute(estimate, "estimate")}>
+                {t("walk.previewEstimate")}
+              </button>
+            )}
+            {position && !weakSignal && !atDestination && (offRoute || !route || routeOrigin !== "live") && (
+              <button className={primary} type="button" disabled={busy} onClick={() => void loadRoute(position, "live")}>
                 {t("walk.update")}
               </button>
             )}
@@ -283,11 +253,7 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
                 <input
                   className="h-11 w-32 rounded-xl border border-line bg-cream px-3"
                   value={zip}
-                  onChange={(event) => {
-                    setZip(event.target.value);
-                    if (demoEnabled) setRoute(null);
-                  }}
-                  disabled={demoEnabled && busy}
+                  onChange={(event) => setZip(event.target.value)}
                   inputMode="numeric"
                   maxLength={5}
                   autoComplete="off"
@@ -296,9 +262,9 @@ export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoE
               </label>
               <button type="submit" className={secondary} disabled={busy}>{t("walk.preview")}</button>
             </form>
-            <p className="text-sm text-muted">{t(demoEnabled ? "walk.demoHelp" : "walk.privacy")}</p>
-            <button type="button" className={primary} disabled={busy || (demoEnabled && !route)} onClick={demoEnabled ? startDemo : start}>
-              <PersonStanding className="h-5 w-5" aria-hidden /> {t(demoEnabled ? "walk.demoStart" : "walk.start")}
+            <p className="text-sm text-muted">{t("walk.privacy")}</p>
+            <button type="button" className={primary} disabled={busy} onClick={start}>
+              <PersonStanding className="h-5 w-5" aria-hidden /> {t("walk.start")}
             </button>
           </>
         )}
