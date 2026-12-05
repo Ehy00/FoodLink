@@ -57,6 +57,12 @@ See [docs/DEMO.md](docs/DEMO.md) for a 5-minute walkthrough that follows the sli
 | Events and Alerts tabs | Upcoming distributions built from real monthly schedules. Alerts with no subscriber list |
 | Spanish | EN / ES switch for the whole resident interface |
 
+### Live Walk
+
+Open a listing and choose **Live Walk**. Preview a pedestrian route from a local ZIP code, or choose **Start walk** on a phone to follow your GPS position in 2D or 3D. Live Walk uses the listing’s coordinates. Where marked approximate, call the provider to confirm the entrance.
+
+Set `OPENROUTESERVICE_API_KEY` in `.env.local` for local testing or in Vercel’s environment before deploying. Get a key from the [openrouteservice dashboard](https://account.heigit.org/). The browser loads OpenFreeMap’s vector basemap and sends the origin to FoodLink only when requesting a route. Other position updates stay in the browser. The app includes a Google Maps link when the 3D view or route is unavailable.
+
 ### Organizers: post listings (verified accounts only)
 
 Apply for an account → a reviewer verifies the organization → sign in with password **and** a 6-digit authenticator code → submit a listing → **AI screening** → **human review** → published.

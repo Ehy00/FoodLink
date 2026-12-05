@@ -84,7 +84,7 @@ export default function MapView({
       return;
     }
     if (points.length === 1) {
-      map.setView(points[0], singleZoom);
+      map.setView(points[0], singleZoom, { animate: false });
       return;
     }
     void import("leaflet").then(({ default: L }) => {
@@ -285,7 +285,7 @@ export default function MapView({
       }
 
       if (points.length === 1 && !origin) {
-        map.setView(points[0], singleZoom);
+        map.setView(points[0], singleZoom, { animate: false });
       } else if (points.length > 0) {
         const framed = [...points];
         if (origin) framed.push([origin.lat, origin.lng]);
@@ -295,7 +295,7 @@ export default function MapView({
       }
 
       const refreshMap = () => {
-        if (!map) return;
+        if (cancelled || !map) return;
         map.invalidateSize({ pan: false });
         if (focusOriginOnReady && origin) {
           map.setView([origin.lat, origin.lng], 13, { animate: false });

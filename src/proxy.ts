@@ -10,8 +10,9 @@ const IS_DEV = process.env.NODE_ENV === "development";
 /** True when a host or reverse proxy terminates TLS in front of the app. */
 const BEHIND_HTTPS_PROXY = !!process.env.VERCEL || process.env.FOODLINK_TRUST_PROXY === "1";
 
-/** Map tiles are the only third-party resource the app ever loads. */
+/** Allow the base maps, sprites and tiles used by the resident maps. */
 const TILE_HOST = "https://tile.openstreetmap.org";
+const VECTOR_TILE_HOST = "https://tiles.openfreemap.org";
 
 function contentSecurityPolicy(nonce: string): string {
   const directives = [
@@ -22,9 +23,10 @@ function contentSecurityPolicy(nonce: string): string {
     // Stylesheets themselves must come from this site or carry the nonce.
     IS_DEV ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
     "style-src-attr 'unsafe-inline'",
-    `img-src 'self' data: blob: ${TILE_HOST}`,
+    `img-src 'self' data: blob: ${TILE_HOST} ${VECTOR_TILE_HOST}`,
     "font-src 'self'",
-    `connect-src 'self'${IS_DEV ? " ws: wss:" : ""}`,
+    `connect-src 'self' ${VECTOR_TILE_HOST}${IS_DEV ? " ws: wss:" : ""}`,
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

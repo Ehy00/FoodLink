@@ -35,7 +35,7 @@ export const parseSchema = z.object({
   text: text(1, MAX_REQUEST_CHARS),
 });
 
-const pointSchema = z.object({
+export const pointSchema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
 });
