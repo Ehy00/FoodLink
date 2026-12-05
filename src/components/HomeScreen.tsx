@@ -10,8 +10,9 @@ import { postJson } from "@/lib/client-api";
 import type { EventView } from "@/lib/db/listings";
 import { telUrl } from "@/lib/format";
 import type { Key } from "@/lib/i18n/dictionary";
-import type { SearchTags } from "@/lib/types";
+import type { ListingView, SearchTags } from "@/lib/types";
 import { EventRow } from "./EventRow";
+import { HomeMapCard } from "./HomeMapCard";
 import { useI18n } from "./I18nProvider";
 import { EMPTY_TAGS, useSearch } from "./SearchProvider";
 import { SecurityShowcase } from "./SecurityShowcase";
@@ -25,7 +26,7 @@ const QUICK_FILTERS: Array<{ key: Key; apply: (t: SearchTags) => SearchTags }> =
   { key: "chip.wheelchair", apply: (t) => ({ ...t, wheelchair: true }) },
 ];
 
-export function HomeScreen({ foodLinePhone }: { foodLinePhone: string }) {
+export function HomeScreen({ foodLinePhone, mapListings }: { foodLinePhone: string; mapListings: ListingView[] }) {
   const { t, lang } = useI18n();
   const router = useRouter();
   const search = useSearch();
@@ -219,13 +220,16 @@ export function HomeScreen({ foodLinePhone }: { foodLinePhone: string }) {
         </div>
       </section>
 
-      <a
-        href={telUrl(foodLinePhone)}
-        className="flex min-h-12 items-center justify-center gap-2 self-start rounded-full border-2 border-forest bg-paper px-4 text-sm font-bold text-forest transition hover:bg-mint active:bg-mint md:self-end"
-      >
-        <Phone className="h-4 w-4" aria-hidden />
-        {t("home.foodline")} · {foodLinePhone}
-      </a>
+      <div className="flex min-w-0 flex-col gap-3">
+        <HomeMapCard listings={mapListings} />
+        <a
+          href={telUrl(foodLinePhone)}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-full border-2 border-forest bg-paper px-4 py-2 text-center text-sm font-bold text-forest transition hover:bg-mint active:bg-mint"
+        >
+          <Phone className="h-4 w-4 shrink-0" aria-hidden />
+          <span>{t("home.foodline")} · {foodLinePhone}</span>
+        </a>
+      </div>
 
       <section className="md:col-span-2 mt-2 rounded-[26px] border border-line bg-paper/90 p-5 shadow-card backdrop-blur sm:p-6">
         <div className="flex items-start gap-3">

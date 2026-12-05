@@ -163,6 +163,7 @@ export default function MapView({
         dragging: !locked,
         scrollWheelZoom: false,
         doubleClickZoom: !locked,
+        boxZoom: !locked,
         touchZoom: !locked,
         keyboard: !locked,
         attributionControl: true,
@@ -203,7 +204,8 @@ export default function MapView({
           title: listing.name,
           alt: listing.name,
           riseOnHover: true,
-          keyboard: true,
+          interactive: !locked,
+          keyboard: !locked,
         }).addTo(map);
 
         markersRef.current.set(listing.id, marker);
@@ -397,7 +399,7 @@ export default function MapView({
       <div
         ref={container}
         className="h-full w-full"
-        role="application"
+        role={locked ? "region" : "application"}
         aria-label={t("map.title")}
       />
 
