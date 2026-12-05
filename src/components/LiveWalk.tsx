@@ -21,14 +21,16 @@ const WalkMap = dynamic(() => import("./WalkMap"), {
 const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-paper px-4 text-sm font-bold text-ink hover:bg-mint disabled:opacity-50";
 const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-forest px-5 text-sm font-bold text-white hover:bg-forest-dark disabled:opacity-50";
 const MAX_FIX_ERROR_METERS = 50;
+const DEMO_DURATION_MS = 30_000;
 
-export function LiveWalk({ listing }: { listing: ListingView }) {
+export function LiveWalk({ listing, demoEnabled }: { listing: ListingView; demoEnabled: boolean }) {
   const { t, lang } = useI18n();
   const { tags } = useSearch();
-  const [zip, setZip] = useState(tags.zip ?? "");
+  const [zip, setZip] = useState(demoEnabled ? "35805" : (tags.zip ?? ""));
   const [route, setRoute] = useState<WalkingRoute | null>(null);
   const [position, setPosition] = useState<WalkPosition | null>(null);
   const [walking, setWalking] = useState(false);
+  const [demo, setDemo] = useState<"idle" | "playing" | "complete">("idle");
   const [following, setFollowing] = useState(false);
   const [tilted, setTilted] = useState(false);
   const [offRoute, setOffRoute] = useState(false);
@@ -123,6 +125,35 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
     };
   }, [invalidateRouteRequest, lat, lng, loadRoute, walking]);
 
+  useEffect(() => {
+    if (demo !== "playing" || !route) return;
+    const points = route.coordinates.map(([lng, lat]) => ({ lng, lat }));
+    const distances = [0];
+    for (let i = 1; i < points.length; i++) {
+      distances.push(distances[i - 1] + haversineMiles(points[i - 1], points[i]));
+    }
+
+    const startedAt = performance.now();
+    let segment = 1;
+    const timer = window.setInterval(() => {
+      const progress = Math.min(1, (performance.now() - startedAt) / DEMO_DURATION_MS);
+      const distance = distances[distances.length - 1] * progress;
+      while (segment < points.length - 1 && distances[segment] <= distance) segment++;
+      const start = points[segment - 1];
+      const end = points[segment];
+      const length = distances[segment] - distances[segment - 1];
+      const fraction = length > 0 ? (distance - distances[segment - 1]) / length : 1;
+      setPosition({
+        lat: start.lat + (end.lat - start.lat) * fraction,
+        lng: start.lng + (end.lng - start.lng) * fraction,
+        accuracy: 0,
+        heading: null,
+      });
+      if (progress === 1) setDemo("complete");
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [demo, route]);
+
   const pauseFollow = useCallback(() => setFollowing(false), []);
 
   function preview(event: FormEvent<HTMLFormElement>) {
@@ -149,6 +180,21 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
     setTilted(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
+  function startDemo() {
+    if (!route) return;
+    const [lng, lat] = route.coordinates[0];
+    setPosition({ lng, lat, accuracy: 0, heading: null });
+    setFollowing(true);
+    setTilted(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setDemo("playing");
+  }
+
+  function endDemo() {
+    setDemo("idle");
+    setPosition(null);
+    setFollowing(false);
+  }
+
   function end() {
     invalidateRouteRequest();
     routeRef.current = null;
@@ -173,6 +219,7 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-semibold text-ink">{t("walk.title")}</h1>
+          {demoEnabled && <p className="mt-1 text-sm font-semibold text-forest">{t("walk.demoLabel")}</p>}
           <p className="mt-1 font-bold text-ink">{listing.name}</p>
           <p className="flex items-center gap-1.5 text-sm text-muted">
             <MapPin className="h-4 w-4 shrink-0" aria-hidden /> {listing.address}, {listing.city}
@@ -203,7 +250,18 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
           {walking && offRoute && !atDestination && <p className="text-sm text-ink">{t("walk.offRoute")}</p>}
           {error && <p role="alert" className="text-sm font-medium text-danger">{t(error)}</p>}
         </div>
-        {walking ? (
+        {demo !== "idle" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {demo === "complete" && <p role="status" className="w-full text-sm font-bold text-forest">{t("walk.demoComplete")}</p>}
+            {!following && (
+              <button className={secondary} type="button" onClick={() => setFollowing(true)}>
+                <LocateFixed className="h-4 w-4" aria-hidden /> {t("walk.recenter")}
+              </button>
+            )}
+            {demo === "complete" && <button className={primary} type="button" onClick={startDemo}>{t("walk.demoReplay")}</button>}
+            <button className={secondary} type="button" onClick={endDemo}>{t("walk.demoEnd")}</button>
+          </div>
+        ) : walking ? (
           <div className="flex flex-wrap gap-2">
             {position && !following && (
               <button className={secondary} type="button" onClick={() => setFollowing(true)}>
@@ -225,7 +283,11 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
                 <input
                   className="h-11 w-32 rounded-xl border border-line bg-cream px-3"
                   value={zip}
-                  onChange={(event) => setZip(event.target.value)}
+                  onChange={(event) => {
+                    setZip(event.target.value);
+                    if (demoEnabled) setRoute(null);
+                  }}
+                  disabled={demoEnabled && busy}
                   inputMode="numeric"
                   maxLength={5}
                   autoComplete="off"
@@ -234,9 +296,9 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
               </label>
               <button type="submit" className={secondary} disabled={busy}>{t("walk.preview")}</button>
             </form>
-            <p className="text-sm text-muted">{t("walk.privacy")}</p>
-            <button type="button" className={primary} disabled={busy} onClick={start}>
-              <PersonStanding className="h-5 w-5" aria-hidden /> {t("walk.start")}
+            <p className="text-sm text-muted">{t(demoEnabled ? "walk.demoHelp" : "walk.privacy")}</p>
+            <button type="button" className={primary} disabled={busy || (demoEnabled && !route)} onClick={demoEnabled ? startDemo : start}>
+              <PersonStanding className="h-5 w-5" aria-hidden /> {t(demoEnabled ? "walk.demoStart" : "walk.start")}
             </button>
           </>
         )}
