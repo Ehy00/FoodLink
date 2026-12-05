@@ -2,7 +2,8 @@
 
 // Step 3 of the resident journey: everything needed to actually get food.
 
-import { Accessibility, ChevronLeft, Clock, IdCard, MapPin, Share2, ShoppingBasket, TriangleAlert, User } from "lucide-react";
+import { Accessibility, ChevronLeft, Clock, IdCard, MapPin, PersonStanding, Share2, ShoppingBasket, TriangleAlert, User } from "lucide-react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -163,6 +164,13 @@ export function ListingDetail({ listing }: { listing: ListingView }) {
           />
         </div>
 
+        <Link
+          href={`/listing/${listing.id}/walk`}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-ai px-4 font-bold text-white hover:bg-ai-dark"
+        >
+          <PersonStanding className="h-5 w-5" aria-hidden />
+          {t("walk.title")}
+        </Link>
         <ActionButtons listing={listing} size="lg" />
 
         <ConfirmBox listingId={listing.id} />

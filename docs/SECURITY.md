@@ -10,7 +10,7 @@ This file lists each control, the threat it answers, and where it lives in the c
 | --- | --- | --- | --- |
 | Resident search text | No | | Sent in a POST body, used once, discarded. Never in a URL, a log or a database |
 | Resident ZIP code | No | | Same. The Alerts tab keeps it in the phone's own storage only if the resident chooses |
-| Resident location | No | | Rounded to 3 decimals (about 110 m) on the device, used once to sort |
+| Resident location | No | | Rounded to 3 decimals (about 110 m) for regular search. Live Walk keeps GPS updates in memory in the browser and sends the origin to openrouteservice for each requested route. |
 | Resident identity, account, device ID | No | | There is no resident account system |
 | "Yes, I got food" | Yes | `confirmations` | Listing id and calendar day. No user, device or time of day |
 | "Report a problem" | Yes | `reports` | Listing id, reason, day, optional note with phone numbers and emails stripped |
@@ -31,7 +31,7 @@ A test asserts that the database has exactly these tables and that `confirmation
 | No search logs | A leak or subpoena exposes who looked for food | API routes never log bodies. `next.config.ts` turns off request logging |
 | POST for every search | Queries in URLs end up in access logs, history and referrers | `src/lib/client-api.ts`, `src/app/api/search/route.ts` |
 | Search state in memory only | A shared family phone reveals earlier searches | `src/components/SearchProvider.tsx` |
-| Location coarsened on the device | Precise home location leaves the phone | `coarsen()` in `src/lib/geo.ts` |
+| Search location coarsened on the device | Precise home location leaves the phone | `coarsen()` in `src/lib/geo.ts` |
 | PII stripped before any model call | Personal details reach an AI provider | `src/lib/ai/redact.ts` |
 | No third-party scripts, fonts or analytics | Trackers build a profile of the visitor | Fonts are bundled. CSP allows only this site plus map tiles |
 | `Referrer-Policy: no-referrer` | The maps site learns which listing was viewed | `src/proxy.ts` |
