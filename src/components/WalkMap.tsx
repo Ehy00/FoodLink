@@ -155,7 +155,7 @@ export default function WalkMap({ destination, route, position, tilted, followin
 
   return (
     <div className="relative h-[min(57dvh,560px)] min-h-64 overflow-hidden rounded-2xl border border-line bg-mint shadow-card">
-      <div ref={container} className="absolute inset-0" aria-label={t("walk.map")} />
+      <div ref={container} className="h-full w-full" aria-label={t("walk.map")} />
       {status !== "ready" && (
         <p role="status" className="absolute inset-x-4 bottom-7 rounded-xl bg-paper p-3 text-center text-sm font-medium text-ink">
           {t(status === "error" ? "walk.mapError" : "walk.mapLoading")}

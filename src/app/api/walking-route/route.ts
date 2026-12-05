@@ -23,7 +23,10 @@ export async function POST(request: Request): Promise<Response> {
   if (blocked) return blocked;
 
   const key = process.env.OPENROUTESERVICE_API_KEY?.trim();
-  if (!key) return fail(503, "Walking routes are temporarily unavailable.");
+  if (!key) {
+    console.warn("Walking routes are missing Openrouteservice configuration");
+    return fail(503, "Walking routes are temporarily unavailable.");
+  }
 
   const body = await readJson(request, requestSchema);
   if (body.response) return body.response;
@@ -37,7 +40,7 @@ export async function POST(request: Request): Promise<Response> {
       return fail(422, "This walk is outside the walking pilot area.");
     }
 
-    const response = await fetch("https://api.openrouteservice.org/v2/directions/foot-walking/geojson", {
+    const response = await fetch("https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson", {
       method: "POST",
       headers: { Authorization: key, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -49,10 +52,16 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (response.status === 404) return fail(422, "No walking route was found.");
     if (response.status === 429) return fail(503, "Walking routes are temporarily busy.");
-    if (!response.ok) return fail(502, "Walking routes are temporarily unavailable.");
+    if (!response.ok) {
+      console.warn("Openrouteservice request failed", { status: response.status });
+      return fail(502, "Walking routes are temporarily unavailable.");
+    }
 
     const parsed = routeSchema.safeParse(await response.json());
-    if (!parsed.success) return fail(502, "Walking routes are temporarily unavailable.");
+    if (!parsed.success) {
+      console.warn("Openrouteservice returned an unexpected route format");
+      return fail(502, "Walking routes are temporarily unavailable.");
+    }
     const { geometry, properties } = parsed.data.features[0];
     const route: WalkingRoute = {
       coordinates: geometry.coordinates,
@@ -61,6 +70,7 @@ export async function POST(request: Request): Promise<Response> {
     };
     return json(route);
   } catch {
+    console.warn("Walking route request could not be completed");
     return fail(502, "Walking routes are temporarily unavailable.");
   }
 }
