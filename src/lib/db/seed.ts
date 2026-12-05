@@ -1,10 +1,10 @@
 // Loads the pilot dataset and demo accounts into an empty database.
-// Runs automatically the first time the app starts; never overwrites data.
+// Runs automatically at startup. Retires obsolete demo data before seeding.
 
 import type { Client } from "@libsql/client";
 import { SEED_LISTINGS, SOURCES } from "@/data/seed-listings";
 import { screenWithRules } from "../ai/screening";
-import { localDay, localNow, localToUtc } from "../hours";
+import { localDay } from "../hours";
 import { blindIndex, encrypt, hashPassword, randomId } from "../security/crypto";
 import type { ListingDraft } from "../types";
 
@@ -106,28 +106,19 @@ async function seedUsers(c: Client, now: Date): Promise<boolean> {
   return organizerSeeded;
 }
 
-/** The coming Saturday (or today if it is Saturday morning), 9 AM to noon local time. */
-function nextSaturdayWindow(now: Date): { startsAt: string; endsAt: string } {
-  const local = localNow(now);
-  let daysAhead = (6 - local.weekday + 7) % 7;
-  if (daysAhead === 0 && local.minutes >= 12 * 60) daysAhead = 7;
-  const base = new Date(Date.UTC(local.year, local.month - 1, local.day + daysAhead, 12));
-  const y = base.getUTCFullYear();
-  const m = base.getUTCMonth() + 1;
-  const d = base.getUTCDate();
-  return {
-    startsAt: localToUtc(y, m, d, 9, 0).toISOString(),
-    endsAt: localToUtc(y, m, d, 12, 0).toISOString(),
-  };
-}
-
 export async function seedDatabase(c: Client, now: Date = new Date()): Promise<void> {
+  const nowIso = now.toISOString();
+  // The old fixture used a reserved ID. Archive it without deleting any history.
+  await c.execute({
+    sql: `UPDATE listings SET status = 'archived', updated_at = ?
+          WHERE id = 'sample-mobile-pantry' AND type = 'event' AND status = 'published'`,
+    args: [nowIso],
+  });
   const existing = await c.execute("SELECT COUNT(*) AS n FROM listings");
   if (Number(existing.rows[0].n) > 0) return;
 
   const staffDemoEnabled = !!process.env.FOODLINK_DATA_KEY;
   const organizerSeeded = staffDemoEnabled ? await seedUsers(c, now) : false;
-  const nowIso = now.toISOString();
 
   for (const s of SEED_LISTINGS) {
     const owned = organizerSeeded && s.demoOrganizer === true;
@@ -149,30 +140,6 @@ export async function seedDatabase(c: Client, now: Date = new Date()): Promise<v
       ],
     });
   }
-
-  // One clearly labelled sample event so the Events tab and auto-expiry can be shown.
-  const sat = nextSaturdayWindow(now);
-  await c.execute({
-    sql: `INSERT INTO listings (
-        id, name, type, address, city, zip, lat, lng, geo_approx, phone, website,
-        hours_json, hours_note_en, hours_note_es, eligibility_en, eligibility_es,
-        id_required, appointment_required, wheelchair, offers_json, audiences_json,
-        starts_at, ends_at, organizer_id, verified_organizer, last_verified_at,
-        source_url, under_review, status, created_at, updated_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?)`,
-    args: [
-      "sample-mobile-pantry", "Mobile Food Pantry (sample event)", "event", "200 Church St SW", "Huntsville", "35801",
-      34.7285, -86.5895, 1, null, null,
-      JSON.stringify({ weekly: [], monthly: [] }),
-      "Sample event for the class demo. Not a real distribution.",
-      "Evento de muestra para la demostración. No es una distribución real.",
-      "Drive-through or walk-up. Anyone can come. No ID needed.",
-      "En auto o a pie. Cualquier persona puede venir. No se necesita identificación.",
-      "no", 0, "unknown", JSON.stringify(["groceries", "produce"]), JSON.stringify(["anyone", "families"]),
-      sat.startsAt, sat.endsAt, organizerSeeded ? "user_demo_organizer" : null, organizerSeeded ? 1 : 0, nowIso,
-      null, 0, "published", nowIso, nowIso,
-    ],
-  });
 
   // Demo "Yes, I got food" confirmations (listing id and day only).
   const today = localDay(now);

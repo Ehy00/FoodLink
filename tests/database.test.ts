@@ -22,6 +22,7 @@ import { zipToPoint } from "@/lib/geo";
 import type { ListingDraft, SearchTags, SessionUser } from "@/lib/types";
 
 const dir = mkdtempSync(path.join(tmpdir(), "foodlink-test-"));
+const databaseUrl = `file:${path.join(dir, "test.db")}`;
 const tags = (t: Partial<SearchTags> = {}): SearchTags => ({ needs: [], audiences: [], noId: false, wheelchair: false, when: "any", zip: null, ...t });
 
 const organizer: SessionUser = { id: "user_test_org", role: "organizer", orgName: "Test Org", email: "org@example.org" };
@@ -50,7 +51,7 @@ const draft: ListingDraft = {
 };
 
 beforeAll(async () => {
-  await useDatabaseForTests(`file:${path.join(dir, "test.db")}`);
+  await useDatabaseForTests(databaseUrl);
   for (const u of [organizer, reviewer]) {
     await run(
       `INSERT INTO users (id, role, org_name, email_enc, email_index, password_hash, status, created_at)
@@ -66,6 +67,7 @@ describe("seed data", () => {
   it("loads the pilot listings with complete, in-area records", async () => {
     const listings = await getPublishedListings();
     expect(listings.length).toBeGreaterThanOrEqual(25);
+    expect(await queryOne("SELECT id FROM listings WHERE id = 'sample-mobile-pantry'")).toBeNull();
     for (const l of listings) {
       expect(l.zip).toMatch(/^35\d{3}$/);
       expect(l.lat).toBeGreaterThan(34.4);
@@ -114,12 +116,31 @@ describe("search API logic", () => {
     expect((await getPublishedListings()).length).toBeGreaterThan(0);
   });
 
-  it("builds events from recurring schedules and hides events that have ended", async () => {
-    const events = await getUpcomingEvents(null, 35);
+  it("retires a previously seeded sample event and preserves normal event scheduling and expiry", async () => {
+    const now = new Date();
+    const startsAt = new Date(now.getTime() + 86_400_000).toISOString();
+    const endsAt = new Date(now.getTime() + 2 * 86_400_000).toISOString();
+    for (const id of ["sample-mobile-pantry", "test-one-off-distribution"]) {
+      await run(
+        `INSERT INTO listings (id, name, type, address, city, zip, lat, lng, hours_json,
+           eligibility_en, eligibility_es, id_required, wheelchair, offers_json, audiences_json,
+           starts_at, ends_at, status, last_verified_at, created_at, updated_at)
+         SELECT ?, ?, 'event', address, city, zip, lat, lng, hours_json,
+           eligibility_en, eligibility_es, id_required, wheelchair, offers_json, audiences_json,
+           ?, ?, 'published', last_verified_at, created_at, updated_at
+         FROM listings WHERE id = 'manna-house'`,
+        [id, id, startsAt, endsAt],
+      );
+    }
+
+    await useDatabaseForTests(databaseUrl);
+    const events = await getUpcomingEvents(null, 35, now);
     expect(events.some((e) => e.recurring)).toBe(true);
-    expect(events.some((e) => e.listingId === "sample-mobile-pantry")).toBe(true);
-    const afterItEnds = new Date(Date.now() + 9 * 86_400_000);
-    expect(await getListingView("sample-mobile-pantry", null, afterItEnds)).toBeNull();
+    expect(events.some((e) => e.listingId === "sample-mobile-pantry")).toBe(false);
+    expect(await getListingView("sample-mobile-pantry", null, now)).toBeNull();
+    expect(events.some((e) => e.listingId === "test-one-off-distribution")).toBe(true);
+    expect(await getListingView("test-one-off-distribution", null, new Date(endsAt))).toBeNull();
+    await run("DELETE FROM listings WHERE id = 'test-one-off-distribution'");
   });
 });
 

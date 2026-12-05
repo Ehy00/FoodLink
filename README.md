@@ -133,12 +133,11 @@ Full details, with the file that implements each control, are in [docs/SECURITY.
 | Listing names, addresses, phones, hours, ID notes | Real, from public directories on 5 Oct 2026 (sources in `src/data/seed-listings.ts`). **Not yet confirmed by phone.** |
 | "Verified N days ago" dates on seeded listings | **Sample values**, spread out to show every freshness state |
 | "Verified organizer" badge on three seeded listings | **Sample.** Attached to the demo organizer account |
-| "Mobile Food Pantry (sample event)" | **Not a real event.** Labelled as a sample in the app |
 | Wheelchair access | "Not confirmed" for every seeded listing. No source stated it and the app does not guess |
 | Map pin positions | US Census geocoder, except six pins placed by hand and marked "approximate location" |
 | ZIP code centre points | Approximate |
 
-Before a real pilot, replace `src/data/seed-listings.ts` with the team's verified dataset and remove the sample event.
+Before a real pilot, replace `src/data/seed-listings.ts` with the team's verified dataset.
 
 ## Known limitations
 
