@@ -1,9 +1,8 @@
 // Thin wrapper around the language model.
 //
 // FoodLink only ever asks the model to fill in a fixed JSON form (a "tool"
-// with a strict schema). The model has no tools that read or write data, so a
-// malicious request or listing cannot make it do anything: the worst case is
-// a wrong form, which is validated and then shown to a person to correct.
+// with a schema). Callers validate the output before using it. The model has
+// no tools that can read or write application data.
 
 import Anthropic from "@anthropic-ai/sdk";
 
@@ -14,9 +13,17 @@ export interface ToolSpec {
   schema: Record<string, unknown>;
 }
 
+interface FormRequest {
+  system: string;
+  user: string;
+  tool: ToolSpec;
+  maxTokens?: number;
+  timeoutMs?: number;
+}
+
 export interface LlmClient {
   /** Returns the raw (unvalidated) form the model filled in. Throws on any failure. */
-  fillForm(args: { system: string; user: string; tool: ToolSpec }): Promise<unknown>;
+  fillForm(args: FormRequest): Promise<unknown>;
 }
 
 export const DEFAULT_MODEL = "claude-haiku-4-5-20251001";
@@ -28,16 +35,16 @@ let cached: LlmClient | null | undefined;
 function createOpenAiClient(apiKey: string): LlmClient {
   const model = process.env.FOODLINK_AI_MODEL || DEFAULT_OPENAI_MODEL;
   return {
-    async fillForm({ system, user, tool }) {
+    async fillForm({ system, user, tool, maxTokens = 250, timeoutMs = TIMEOUT_MS }) {
       const response = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         redirect: "error",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           model,
           store: false,
-          max_completion_tokens: 250,
+          max_completion_tokens: maxTokens,
           messages: [{ role: "system", content: system }, { role: "user", content: user }],
           tools: [{ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.schema } }],
           tool_choice: { type: "function", function: { name: tool.name } },
@@ -86,10 +93,10 @@ export function getLlmClient(): LlmClient | null {
   const model = process.env.FOODLINK_AI_MODEL || DEFAULT_MODEL;
 
   cached = {
-    async fillForm({ system, user, tool }) {
+    async fillForm({ system, user, tool, maxTokens = 250, timeoutMs = TIMEOUT_MS }) {
       const response = await client.messages.create({
         model,
-        max_tokens: 250,
+        max_tokens: maxTokens,
         system,
         messages: [{ role: "user", content: user }],
         tools: [
@@ -100,7 +107,7 @@ export function getLlmClient(): LlmClient | null {
           },
         ],
         tool_choice: { type: "tool", name: tool.name },
-      });
+      }, { timeout: timeoutMs });
       const block = response.content.find((b) => b.type === "tool_use");
       if (!block || block.type !== "tool_use") throw new Error("Model returned no structured output");
       return block.input;

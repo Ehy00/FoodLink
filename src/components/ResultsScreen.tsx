@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { telUrl } from "@/lib/format";
 import type { Key } from "@/lib/i18n/dictionary";
-import type { Audience, ListingView, Offer, SearchTags } from "@/lib/types";
+import { ASK_HISTORY_LIMIT, ASK_REFERENCE_LIMIT, ASK_REPLY_LENGTH, type AskTurn, type Audience, type ListingView, type Offer, type SearchTags } from "@/lib/types";
 import { useI18n } from "./I18nProvider";
 import { ListingCard } from "./listing-bits";
 import { EMPTY_TAGS, useSearch } from "./SearchProvider";
@@ -41,12 +41,11 @@ const AUDIENCE_LABELS: Record<Audience, Key> = {
   students: "tag.students",
 };
 
-interface ChatTurn {
+interface ChatTurn extends AskTurn {
   id: number;
-  question: string;
-  answer: string;
   labels: string[];
   showTransitNote: boolean;
+  references: Array<Pick<ListingView, "id" | "name">>;
 }
 
 interface RankedResult {
@@ -156,6 +155,7 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
     "all" | "open" | "no_id" | "wheelchair" | "groceries" | "hot_meal" | "produce" | "pantry" | "event"
   >("all");
   const [pageIndex, setPageIndex] = useState(0);
+  const [lastMatches, setLastMatches] = useState(s.matches);
   const [desktopMapHeight, setDesktopMapHeight] = useState(520);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const capturedTurnRef = useRef(0);
@@ -168,10 +168,11 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
     if (status === "idle" && !hasSearched) void search(EMPTY_TAGS);
   }, [status, hasSearched, search]);
 
-  useEffect(() => {
+  if (lastMatches !== s.matches) {
+    setLastMatches(s.matches);
     setPageIndex(0);
     setFocusedListingId(null);
-  }, [s.queryId, s.tags.zip, s.origin?.lat, s.origin?.lng]);
+  }
 
   useEffect(() => {
     const element = desktopResultsRef.current;
@@ -185,23 +186,29 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
     const observer = new ResizeObserver(updateHeight);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [pageIndex, s.status]);
+  }, [pageIndex, s.status, s.hasSearched]);
 
   useEffect(() => {
     if (s.status !== "ready" || !s.query || s.queryId === 0 || capturedTurnRef.current === s.queryId) return;
-    const reply = conversationalReply(s.matches, !!s.origin, t);
+    const reply = s.reply
+      ? {
+          message: s.reply.kind === "answer" ? s.reply.text : t("chat.unavailable"),
+          showTransitNote: false,
+        }
+      : conversationalReply(s.matches, !!s.origin, t);
     setTurns((current) => [
       ...current,
       {
         id: s.queryId,
         question: s.query ?? "",
         answer: reply.message,
-        labels: selectedLabels(s.tags, t),
+        labels: s.reply ? [] : selectedLabels(s.tags, t),
         showTransitNote: reply.showTransitNote,
+        references: s.reply?.kind === "answer" ? s.reply.references : [],
       },
     ]);
     capturedTurnRef.current = s.queryId;
-  }, [s.status, s.queryId, s.query, s.matches, s.origin, s.tags, t]);
+  }, [s.status, s.queryId, s.query, s.matches, s.origin, s.tags, s.reply, t]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -212,7 +219,14 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
     const text = draft.trim();
     if (!text || s.status === "parsing" || s.status === "searching") return;
     setDraft("");
-    void s.ask(text, true);
+    const history = turns.slice(-ASK_HISTORY_LIMIT).map(({ question, answer }) => ({
+      question,
+      answer: answer.slice(0, ASK_REPLY_LENGTH),
+    }));
+    void s.ask(text, {
+      history,
+      listingIds: visibleListings.slice(0, ASK_REFERENCE_LIMIT).map(({ id }) => id),
+    });
   }
 
   const busy = s.status === "parsing" || s.status === "searching" || s.status === "idle";
@@ -275,7 +289,7 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
   });
 
   const pendingQuestion =
-    busy && s.query && s.queryId > 0 && capturedTurnRef.current !== s.queryId ? s.query : null;
+    s.status === "parsing" && s.query && turns.at(-1)?.id !== s.queryId ? s.query : null;
 
   const exploreOptions = [
     ["all", t("map.explore.all")],
@@ -306,7 +320,7 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
         </div>
       )}
 
-      {s.status === "ready" && (
+      {s.hasSearched && s.status === "ready" && (
         <>
           {rankedResults.length > 0 && (
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -421,7 +435,7 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
           </div>
         </div>
 
-        <div className="max-h-[440px] min-h-[160px] space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
+        <div role="log" aria-label={t("home.ask.title")} className="max-h-[440px] min-h-[160px] space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
           {turns.length === 0 && !pendingQuestion && (
             <div className="flex items-start gap-2">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ai text-white">
@@ -449,7 +463,18 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
                   <Bot className="h-4 w-4" aria-hidden />
                 </span>
                 <div className="rounded-2xl rounded-ss-md border border-ai-line bg-ai-soft px-4 py-3 shadow-card">
-                  <p className="text-sm leading-relaxed text-body">{turn.answer}</p>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-body">{turn.answer}</p>
+                  {turn.references.length > 0 && (
+                    <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                      {turn.references.map(({ id, name }) => (
+                        <li key={id}>
+                          <Link href={`/listing/${encodeURIComponent(id)}`} className="text-sm font-semibold text-ai-dark underline">
+                            {name}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {turn.labels.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {turn.labels.map((label) => (
@@ -616,7 +641,7 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
           <p>{s.status === "rate" ? t("results.rate") : s.errorMessage ?? t("results.error")}</p>
           <button
             type="button"
-            onClick={() => void s.search(s.tags, true)}
+            onClick={() => void (s.query ? s.retryAsk() : s.search(s.tags, true))}
             className="mt-2 min-h-10 rounded-full border-2 border-danger px-4 font-bold"
           >
             {t("common.retry")}
@@ -660,7 +685,7 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
         </div>
       )}
 
-      <div className="md:grid md:grid-cols-[minmax(0,0.92fr)_minmax(420px,1.08fr)] md:items-start md:gap-5 lg:gap-6">
+      <div hidden={!s.hasSearched && !busy} className="md:grid md:grid-cols-[minmax(0,0.92fr)_minmax(420px,1.08fr)] md:items-start md:gap-5 lg:gap-6">
         <section ref={desktopResultsRef} className={view === "map" ? "hidden md:block" : "block"}>{resultsContent}</section>
 
         <aside className="sticky top-4 hidden md:block">

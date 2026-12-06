@@ -30,7 +30,7 @@ function content(lang: Lang): Section[] {
       {
         icon: Sparkles,
         title: "La IA está para ayudarte",
-        body: "FoodLink usa IA para entender mejor lo que necesitas y sugerir recursos. Los datos personales se eliminan antes de cualquier solicitud externa de IA.",
+        body: "El proveedor de IA recibe tu pregunta y hasta tres intercambios recientes para responder. FoodLink oculta datos como correos, teléfonos y direcciones en esos mensajes. Evita escribir nombres u otros datos personales.",
       },
     ];
   }
@@ -54,7 +54,7 @@ function content(lang: Lang): Section[] {
     {
       icon: Sparkles,
       title: "AI is here to help",
-      body: "FoodLink uses AI to better understand what you need and suggest useful resources. Personal details are removed before any external AI request.",
+      body: "The AI provider receives your question and up to three recent exchanges to answer it. FoodLink masks details like emails, phone numbers, and street addresses in those messages. Please leave out names and other personal details.",
     },
   ];
 }
