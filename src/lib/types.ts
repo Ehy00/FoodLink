@@ -115,6 +115,19 @@ export interface ParseResult {
   engine: "llm" | "rules";
 }
 
+export const ASK_HISTORY_LIMIT = 3;
+export const ASK_REFERENCE_LIMIT = 4;
+export const ASK_REPLY_LENGTH = 640;
+
+export interface AskTurn {
+  question: string;
+  answer: string;
+}
+
+export type AskReply =
+  | { kind: "answer"; text: string; references: Array<Pick<Listing, "id" | "name">> }
+  | { kind: "unavailable" };
+
 export interface ScreeningFlag {
   code:
     | "duplicate"

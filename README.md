@@ -33,7 +33,7 @@ The database is created and filled with the pilot listings the first time a page
 
 **Demo accounts.** `npm run setup` writes three accounts into `.env.local`: an organizer, a reviewer, and a new organizer who has not set up two-step sign-in yet. Their emails and passwords are in that file, which is never committed. For the 6-digit code, run `npm run demo:codes`, or scan the QR code during enrollment with any authenticator app.
 
-**Turning on the language model (optional).** Set `OPENAI_API_KEY` in `.env.local` to use OpenAI for search parsing and listing screening. If only `ANTHROPIC_API_KEY` is set, FoodLink uses Anthropic. Set `FOODLINK_AI_MODEL` to override the selected provider's default model. Without an API key, FoodLink uses its built-in rules.
+**Turning on the language model (optional).** Set `OPENAI_API_KEY` in `.env.local` to use OpenAI for chat, search parsing and listing screening. If only `ANTHROPIC_API_KEY` is set, FoodLink uses Anthropic. Set `FOODLINK_AI_MODEL` to override the selected provider's default model. Without an API key, FoodLink still supports directory search with its built-in rules.
 
 See [docs/DEMO.md](docs/DEMO.md) for a 5-minute walkthrough that follows the slides.
 
@@ -44,7 +44,7 @@ See [docs/DEMO.md](docs/DEMO.md) for a 5-minute walkthrough that follows the sli
 | Feature in the slides | In the prototype |
 | --- | --- |
 | ZIP or location search, closest first | ZIP box, or "Use my location once", which the phone rounds to about a city block before sending |
-| Ask FoodLink: private multilingual AI search | Plain-words search recognizes common requests across the 10 supported interface languages, turns them into editable tags, and explains why a place matched. The question is never stored |
+| Ask FoodLink | Answers questions, uses recent messages for follow-ups, and turns food requests into editable search filters. Local answers can link to relevant published listings. FoodLink keeps chat in page memory |
 | Responsive map and list view | Desktop shows results beside a live map; mobile switches between List and Map. ZIP searches center the map around the resident's area, and pins are coloured by freshness |
 | Modern responsive UI | Animated hero surfaces, glass-style cards, hover motion, improved desktop navigation, and reduced-motion accessibility support |
 | Light / dark / system appearance | Residents can switch appearance without changing FoodLink's green and purple brand palette |
@@ -103,10 +103,10 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, SQLite thr
 
 FoodLink uses AI in three places. In each one the AI **suggests** and a person **decides**.
 
-**1. Request parser ("Ask FoodLink").** Hybrid: if an API key is configured the request goes to a language model, which must fill in a fixed form of tags. If there is no key, or the model is slow, or its answer does not match the form, a built-in rule-based parser for English and Spanish takes over. The interface says which one produced the tags. Safeguards:
+**1. Ask FoodLink.** The model can answer a question or provide structured filters for a directory search. Recent turns help it understand follow-ups. FoodLink passes relevant published listing facts for questions about providers. If the model is unavailable, requests for food can still use the rule-based search.
 
-- Phone numbers, emails, street addresses and long numbers are removed before any text is sent to a model.
-- The model can only return the fixed set of tags. It has no tools and no access to data, so a prompt-injection attempt can at worst produce a wrong tag, which the resident sees and can remove.
+- Pattern-based redaction masks common phone numbers, emails, street addresses and long numbers in resident messages before they go to the model.
+- The model can return a short text reply and references to supplied listings, or validated search tags. FoodLink builds listing links from its own records. The model has no access to administrative actions.
 - The ZIP code is always extracted by plain code. A model never chooses a location.
 - The AI never decides who qualifies for food. Audience tags only nudge the ranking.
 

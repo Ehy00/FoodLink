@@ -4,7 +4,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { POST as askFoodLink } from "@/app/api/ask/route";
+import { setLlmClientForTests } from "@/lib/ai/llm";
 import { query, queryOne, run, useDatabaseForTests } from "@/lib/db/client";
 import { SEED_LISTINGS } from "@/data/seed-listings";
 import { getAlerts, getListingView, getPublishedListings, getUpcomingEvents, searchListings } from "@/lib/db/listings";
@@ -63,6 +65,79 @@ beforeAll(async () => {
 });
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("Ask FoodLink conversation", () => {
+  afterEach(() => setLlmClientForTests(undefined));
+
+  const ask = (body: Record<string, unknown>) => askFoodLink(new Request("http://foodlink.test/api/ask", {
+    method: "POST",
+    headers: { origin: "http://foodlink.test", host: "foodlink.test", "content-type": "application/json" },
+    body: JSON.stringify({ previousTags: null, continueConversation: false, origin: null, ...body }),
+  }));
+
+  it("returns a direct answer to an ordinary question without running a broad food search", async () => {
+    const text = "Saturn is the planet best known for its rings.";
+    setLlmClientForTests({
+      fillForm: vi.fn().mockResolvedValue({
+        search: null, refine_previous: false, answer: { text, listing_ids: [] },
+      }),
+    });
+    const response = await ask({ text: "What planet is famous for its rings?" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ reply: { kind: "answer", text, references: [] }, engine: "llm" });
+  });
+
+  it("builds follow-up context from redacted turns and published listing facts", async () => {
+    const fillForm = vi.fn().mockResolvedValue({
+      search: null,
+      refine_previous: false,
+      answer: { text: "Manna House does not list an ID policy. Call to confirm.", listing_ids: ["manna-house", "made-up"] },
+    });
+    setLlmClientForTests({ fillForm });
+    const response = await ask({
+      text: "Do I need ID at the first place? My phone is 256-555-0100.",
+      previousTags: tags({ zip: "35805" }),
+      continueConversation: true,
+      history: [{ question: "Groceries near 35805, email me@example.com", answer: "The first result is Manna House." }],
+      listingIds: ["manna-house", "sample-mobile-pantry"],
+      origin: { lat: 34.731, lng: -86.589 },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      reply: { kind: "answer", references: [{ id: "manna-house", name: "Manna House" }] },
+    });
+    const sent = fillForm.mock.calls[0][0].user as string;
+    expect(sent).not.toMatch(/256-555-0100|me@example.com|34\.731|-86\.589|sample-mobile-pantry/);
+    expect(JSON.parse(sent)).toMatchObject({
+      recentListIds: ["manna-house"],
+      recentTurns: [{ question: "Groceries near 35805, email [email]", answer: "The first result is Manna House." }],
+      directoryRecords: [{ id: "manna-house", idRequired: "unknown" }],
+    });
+  });
+
+  it("still ranks real listings for a food search and takes its ZIP from the user", async () => {
+    setLlmClientForTests({
+      fillForm: vi.fn().mockResolvedValue({
+        search: { needs: ["groceries"], audiences: [], no_id: false, wheelchair: false, when: "any", language: "en", zip: "99999" },
+        refine_previous: false,
+        answer: null,
+      }),
+    });
+    const response = await ask({ text: "Find groceries near 35611" });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ engine: "llm", tags: { needs: ["groceries"], zip: "35611" } });
+    expect(body.matches[0].city).toBe("Athens");
+  });
+
+  it("keeps search available without passing a general question off as a listing request", async () => {
+    setLlmClientForTests({ fillForm: vi.fn().mockRejectedValue(new Error("timeout")) });
+    const question = await ask({ text: "What is the difference between a food bank and a food pantry?" });
+    expect(await question.json()).toMatchObject({ reply: { kind: "unavailable" }, engine: "rules" });
+    const search = await ask({ text: "Find a food pantry in Athens" });
+    expect(await search.json()).toMatchObject({ engine: "rules", tags: { zip: "35611" } });
+  });
+});
 
 describe("seed data", () => {
   it("retains the Huntsville listings and provides five resources in each expansion city", async () => {

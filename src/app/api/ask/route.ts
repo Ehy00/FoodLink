@@ -1,10 +1,9 @@
 // POST /api/ask
-// One private round trip for conversational FoodLink search:
-// parse the resident's words, preserve prior conversation filters when requested,
-// then immediately search and rank nearby resources.
+// One private round trip for either a chat reply or a ranked directory search.
 
-import { parseRequest } from "@/lib/ai/parse";
-import { searchListings } from "@/lib/db/listings";
+import { decideAsk } from "@/lib/ai/ask";
+import { getLlmClient } from "@/lib/ai/llm";
+import { getPublishedListings, searchListings } from "@/lib/db/listings";
 import { PILOT_ZIPS, zipToPoint } from "@/lib/geo";
 import { guardPublicWrite, json, readJson } from "@/lib/security/http";
 import type { SearchTags } from "@/lib/types";
@@ -30,9 +29,19 @@ export async function POST(request: Request): Promise<Response> {
     const body = await readJson(request, askSchema);
     if (body.response) return body.response;
 
-    const { text, previousTags, continueConversation, origin } = body.data;
-    const parsed = await parseRequest(text);
-    const tags = continueConversation ? mergeConversation(previousTags, parsed.tags) : parsed.tags;
+    const { text, previousTags, continueConversation, origin, history, listingIds } = body.data;
+    const client = getLlmClient();
+    const decision = await decideAsk({
+      input: text,
+      history: continueConversation ? history ?? [] : [],
+      listingIds: continueConversation ? listingIds ?? [] : [],
+      directory: client ? await getPublishedListings() : [],
+      client,
+    });
+    if ("reply" in decision) return json(decision);
+
+    const { parse: parsed, refinePrevious } = decision;
+    const tags = continueConversation && refinePrevious ? mergeConversation(previousTags, parsed.tags) : parsed.tags;
 
     const zipPoint = zipToPoint(tags.zip);
     const point = zipPoint ?? origin;

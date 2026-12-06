@@ -15,12 +15,12 @@ import { PILOT_ZIPS } from "../geo";
 import type { ParseResult, SearchTags } from "../types";
 import { getLlmClient, type LlmClient, type ToolSpec } from "./llm";
 import { redactPII } from "./redact";
-import { extractZip, parseWithRules } from "./rules-parser";
+import { parseWithRules } from "./rules-parser";
 
 const OFFERS = ["groceries", "hot_meal", "produce", "baby", "hygiene"] as const;
 const AUDIENCES = ["anyone", "families", "kids", "seniors", "students"] as const;
 
-const llmTagsSchema = z.object({
+export const llmTagsSchema = z.object({
   needs: z.array(z.enum(OFFERS)).max(5),
   audiences: z.array(z.enum(AUDIENCES)).max(5),
   no_id: z.boolean(),
@@ -29,7 +29,7 @@ const llmTagsSchema = z.object({
   language: z.enum(["en", "es", "fr", "pt", "ar", "zh", "hi", "bn", "ru", "sw"]),
 });
 
-const TAG_TOOL: ToolSpec = {
+export const TAG_TOOL: ToolSpec = {
   name: "set_search_tags",
   description:
     "Record the search filters that best match what the person is asking for. Only set a filter the person actually asked for.",
@@ -74,8 +74,15 @@ Rules:
 - Requests may be in English, Spanish, French, Portuguese, Arabic, Chinese, Hindi, Bengali, Russian, or Swahili.
 - Always answer by calling the set_search_tags tool.`;
 
-function sanitizeZip(zip: string | null): string | null {
-  return zip && /^\d{5}$/.test(zip) ? zip : null;
+export function searchTagsFromModel(parsed: z.infer<typeof llmTagsSchema>, zip: string | null): SearchTags {
+  return {
+    needs: OFFERS.filter((offer) => parsed.needs.includes(offer)),
+    audiences: AUDIENCES.filter((audience) => audience !== "anyone" && parsed.audiences.includes(audience)),
+    noId: parsed.no_id,
+    wheelchair: parsed.wheelchair,
+    when: parsed.when,
+    zip,
+  };
 }
 
 export async function parseRequest(
@@ -83,10 +90,6 @@ export async function parseRequest(
   client: LlmClient | null = getLlmClient(),
 ): Promise<ParseResult> {
   const rules = parseWithRules(input);
-  // ZIP extraction is always deterministic: a model must never invent a location.
-  const zip = sanitizeZip(extractZip(input));
-  rules.tags.zip = zip;
-
   if (!client) return rules;
 
   try {
@@ -96,15 +99,7 @@ export async function parseRequest(
       tool: TAG_TOOL,
     });
     const parsed = llmTagsSchema.parse(raw);
-    const tags: SearchTags = {
-      needs: OFFERS.filter((o) => parsed.needs.includes(o)),
-      audiences: AUDIENCES.filter((a) => a !== "anyone" && parsed.audiences.includes(a)),
-      noId: parsed.no_id,
-      wheelchair: parsed.wheelchair,
-      when: parsed.when,
-      zip,
-    };
-    return { tags, lang: parsed.language, engine: "llm" };
+    return { tags: searchTagsFromModel(parsed, rules.tags.zip), lang: parsed.language, engine: "llm" };
   } catch {
     // Deliberately no logging of the request text. See docs/SECURITY.md.
     return rules;

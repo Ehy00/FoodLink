@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { MAX_REQUEST_CHARS } from "./ai/redact";
+import { ASK_HISTORY_LIMIT, ASK_REFERENCE_LIMIT, ASK_REPLY_LENGTH } from "./types";
 
 const OFFERS = ["groceries", "hot_meal", "produce", "baby", "hygiene"] as const;
 const AUDIENCES = ["anyone", "families", "kids", "seniors", "students"] as const;
@@ -50,6 +51,11 @@ export const askSchema = z.object({
   text: text(1, MAX_REQUEST_CHARS),
   previousTags: tagsSchema.nullable(),
   continueConversation: z.boolean(),
+  history: z.array(z.object({
+    question: text(1, MAX_REQUEST_CHARS),
+    answer: text(1, ASK_REPLY_LENGTH),
+  })).max(ASK_HISTORY_LIMIT).optional(),
+  listingIds: z.array(z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/)).max(ASK_REFERENCE_LIMIT).optional(),
   /** A device location, already rounded on the device. Optional. */
   origin: pointSchema.nullable(),
 });
