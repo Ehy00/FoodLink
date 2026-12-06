@@ -117,7 +117,7 @@ export interface ParseResult {
 
 export const ASK_HISTORY_LIMIT = 3;
 export const ASK_REFERENCE_LIMIT = 4;
-export const ASK_REPLY_LENGTH = 640;
+export const ASK_REPLY_LENGTH = 1600;
 
 export interface AskTurn {
   question: string;

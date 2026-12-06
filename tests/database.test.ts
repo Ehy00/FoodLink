@@ -87,6 +87,18 @@ describe("Ask FoodLink conversation", () => {
     expect(await response.json()).toMatchObject({ reply: { kind: "answer", text, references: [] }, engine: "llm" });
   });
 
+  it("accepts a detailed plain-text answer with no listing references", async () => {
+    const text = "The symbol < means less than. ".repeat(30).trim();
+    setLlmClientForTests({ fillForm: vi.fn().mockResolvedValue({ answer: { text } }) });
+    const response = await ask({
+      text: "Can you give me more examples?",
+      continueConversation: true,
+      history: [{ question: "What does less than mean?", answer: text }],
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ reply: { kind: "answer", text, references: [] }, engine: "llm" });
+  });
+
   it("builds follow-up context from redacted turns and published listing facts", async () => {
     const fillForm = vi.fn().mockResolvedValue({
       search: null,

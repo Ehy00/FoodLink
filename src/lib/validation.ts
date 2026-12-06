@@ -53,7 +53,8 @@ export const askSchema = z.object({
   continueConversation: z.boolean(),
   history: z.array(z.object({
     question: text(1, MAX_REQUEST_CHARS),
-    answer: text(1, ASK_REPLY_LENGTH),
+    // Assistant replies are rendered as plain text and may contain symbols such as <.
+    answer: z.string().trim().min(1).max(ASK_REPLY_LENGTH),
   })).max(ASK_HISTORY_LIMIT).optional(),
   listingIds: z.array(z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/)).max(ASK_REFERENCE_LIMIT).optional(),
   /** A device location, already rounded on the device. Optional. */

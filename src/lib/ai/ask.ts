@@ -9,13 +9,13 @@ import { redactPII } from "./redact";
 import { parseWithRules } from "./rules-parser";
 
 const answerSchema = z.object({
-  text: z.string().trim().min(1).max(ASK_REPLY_LENGTH).refine((text) => !/[<>]/.test(text)),
-  listing_ids: z.array(z.string()).max(ASK_REFERENCE_LIMIT),
+  text: z.string().trim().min(1).transform((text) => text.slice(0, ASK_REPLY_LENGTH)),
+  listing_ids: z.array(z.string()).default([]),
 });
 const responseSchema = z.object({
-  search: llmTagsSchema.nullable(),
-  refine_previous: z.boolean(),
-  answer: answerSchema.nullable(),
+  search: llmTagsSchema.nullable().default(null),
+  refine_previous: z.boolean().default(false),
+  answer: answerSchema.nullable().default(null),
 }).refine(({ search, answer }) => (search === null) !== (answer === null));
 
 const ASK_TOOL: ToolSpec = {
@@ -139,11 +139,14 @@ export async function decideAsk({
       }),
       tool: ASK_TOOL,
       maxTokens: 450,
-      timeoutMs: 7000,
+      timeoutMs: 9000,
     });
     const { search, refine_previous, answer } = responseSchema.parse(raw);
     if (answer) {
-      const references = records.filter(({ id }) => answer.listing_ids.includes(id)).map(({ id, name }) => ({ id, name }));
+      const references = records
+        .filter(({ id }) => answer.listing_ids.includes(id))
+        .slice(0, ASK_REFERENCE_LIMIT)
+        .map(({ id, name }) => ({ id, name }));
       return { reply: { kind: "answer", text: answer.text, references }, lang: rules.lang, engine: "llm" };
     }
     if (search) {
