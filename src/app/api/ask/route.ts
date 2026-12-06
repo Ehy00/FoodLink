@@ -35,8 +35,9 @@ export async function POST(request: Request): Promise<Response> {
       input: text,
       history: continueConversation ? history ?? [] : [],
       listingIds: continueConversation ? listingIds ?? [] : [],
-      directory: client ? await getPublishedListings() : [],
+      loadDirectory: getPublishedListings,
       client,
+      hasLocation: !!origin || (continueConversation && !!zipToPoint(previousTags?.zip ?? null)),
     });
     if ("reply" in decision) return json(decision);
 

@@ -125,7 +125,7 @@ export interface AskTurn {
 }
 
 export type AskReply =
-  | { kind: "answer"; text: string; references: Array<Pick<Listing, "id" | "name">> }
+  | { kind: "answer"; text: string; references: Array<Pick<Listing, "id" | "name">>; requestLocation?: boolean }
   | { kind: "unavailable" };
 
 export interface ScreeningFlag {

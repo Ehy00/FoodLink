@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FOODLINK_CITY_ZIPS } from "../geo";
 import { openStatus } from "../hours";
 import {
   ASK_REFERENCE_LIMIT, ASK_REPLY_LENGTH, type AskReply, type AskTurn, type Listing, type ParseResult,
@@ -11,6 +12,7 @@ import { parseWithRules } from "./rules-parser";
 const answerSchema = z.object({
   text: z.string().trim().min(1).transform((text) => text.slice(0, ASK_REPLY_LENGTH)),
   listing_ids: z.array(z.string()).default([]),
+  request_location: z.boolean().default(false),
 });
 const responseSchema = z.object({
   search: llmTagsSchema.nullable().default(null),
@@ -33,10 +35,11 @@ const ASK_TOOL: ToolSpec = {
           {
             type: "object",
             additionalProperties: false,
-            required: ["text", "listing_ids"],
+            required: ["text", "listing_ids", "request_location"],
             properties: {
               text: { type: "string", description: `Plain text, up to ${ASK_REPLY_LENGTH} characters.` },
               listing_ids: { type: "array", items: { type: "string" }, maxItems: ASK_REFERENCE_LIMIT },
+              request_location: { type: "boolean", description: "True only when asking for a city or ZIP to find food." },
             },
           },
           { type: "null" },
@@ -51,6 +54,7 @@ const SYSTEM_PROMPT = `You are Ask FoodLink, a friendly conversational assistant
 Call set_foodlink_reply once. Fill in exactly one of search or answer, and set the other to null.
 - Use search when asked to find nearby food resources or filter the previous result list. A short request like "groceries in Athens", "any without ID?" after a search, or a ZIP code can be a search. Apply only requested filters. FoodLink determines location and results on its server. Set refine_previous to true only when the person is modifying a previous search.
 - Use answer for normal conversation, definitions, explanations, greetings, general questions (including unrelated topics), questions about FoodLink, or a factual follow-up about a specific listing. "What is a food pantry?", "What can I cook with rice and beans?", and "Does the first place require ID?" should get direct answers. Use recent turns to resolve references, and ask a short clarifying question when the reference is ambiguous. The recent list IDs are in search result order.
+- If someone sounds hungry, tired, overwhelmed, or simply asks for help, assume they came to FoodLink to find food unless they say otherwise. Acknowledge them in a short, warm sentence. If you don't have their search area, ask one simple question for their city or ZIP code. If an area is known and they ask for food, search it. A city or ZIP in response to that question means find food there. Use familiar words such as "a meal" and "groceries to take home"; avoid menus of options and technical language.
 - Reply naturally and concisely in the language of the question unless the person asks for another language. Use plain text, without formatted links. For general questions, answer from general knowledge and be honest when information may be out of date.
 - For specific local providers, use only the supplied current directory records. Prior chat is context, not evidence. If a fact is missing, say what isn't listed. Honor hours notes and unknown or under-review status. State hours as listed, never promise a provider is open, that supplies are available, or that someone qualifies. Include the IDs of the directory entries you actually refer to. Do not invent phone numbers, links, distances, hours, or eligibility.
 - FoodLink covers Huntsville, Madison, Athens, and Decatur and nearby communities. People can search by ZIP or device location, browse a map, and preview walking routes. FoodLink does not store resident conversations. Never ask for personal identifiers.
@@ -59,6 +63,14 @@ Call set_foodlink_reply once. Fill in exactly one of search or answer, and set t
 type AskDecision =
   | { parse: ParseResult; refinePrevious: boolean }
   | { reply: AskReply; lang: ParseResult["lang"]; engine: ParseResult["engine"] };
+
+function basicFoodHelp(text: string): "hungry" | "help" | null {
+  const words = text.toLowerCase().replace(/[’']/g, "").replace(/[.!?¿¡,]/g, " ").trim().replace(/\s+/g, " ");
+  if (/^(?:(?:im|i am|i feel) )?(?:(?:really|so|very) )?hungry(?: and (?:very |so )?tired)?$/.test(words)
+    || /^(?:tengo (?:mucha )?hambre|tengo hambre y estoy cansad[oa])$/.test(words)) return "hungry";
+  if (/^(?:help(?: me)?|i need help(?: (?:finding|getting) food)?|i need (?:some )?food|can you (?:really )?help(?: me(?: (?:find|get) food)?)?|find food near me|necesito (?:ayuda|comida)|puedes ayudarme(?: a encontrar comida)?|busca comida cerca de mí)$/.test(words)) return "help";
+  return null;
+}
 
 function normalizeWords(text: string): string {
   return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -81,17 +93,30 @@ function fallback(input: string, rules: ParseResult): AskDecision {
 }
 
 export async function decideAsk({
-  input, history, listingIds, directory, client,
+  input, history, listingIds, loadDirectory, client, hasLocation,
 }: {
   input: string;
   history: AskTurn[];
   listingIds: string[];
-  directory: Listing[];
+  loadDirectory: () => Promise<Listing[]>;
   client: LlmClient | null;
+  hasLocation: boolean;
 }): Promise<AskDecision> {
   const rules = parseWithRules(input);
+  const help = basicFoodHelp(input);
+  if (help && !hasLocation) {
+    const text = rules.lang === "es"
+      ? (help === "hungry" ? "Siento que estés pasando por eso. Busquemos comida cerca de ti. ¿En qué ciudad o código postal estás?" : "Sí, te puedo ayudar a encontrar comida. ¿En qué ciudad o código postal estás?")
+      : (help === "hungry" ? "I’m sorry you’re having a hard day. Let’s find you something to eat. What city or ZIP code are you in?" : "Yes, I can help you find food nearby. What city or ZIP code are you in?");
+    return { reply: { kind: "answer", text, references: [], requestLocation: true }, lang: rules.lang, engine: "rules" };
+  }
+  const location = normalizeWords(input).trim();
+  if (help || /^\d{5}$/.test(location) || Object.hasOwn(FOODLINK_CITY_ZIPS, location)) {
+    return { parse: rules, refinePrevious: true };
+  }
   if (!client) return fallback(input, rules);
 
+  const directory = await loadDirectory();
   const currentQuestion = ` ${normalizeWords(input)} `;
   const recentQuestions = history.map(({ question }) => ` ${normalizeWords(question)} `);
   const byId = new Map(directory.map((listing) => [listing.id, listing]));
@@ -135,6 +160,7 @@ export async function decideAsk({
         })),
         recentListIds: listingIds.filter((id) => byId.has(id)),
         directoryRecords: records,
+        hasSearchLocation: hasLocation || !!rules.tags.zip,
         timeZone: "America/Chicago",
       }),
       tool: ASK_TOOL,
@@ -147,7 +173,11 @@ export async function decideAsk({
         .filter(({ id }) => answer.listing_ids.includes(id))
         .slice(0, ASK_REFERENCE_LIMIT)
         .map(({ id, name }) => ({ id, name }));
-      return { reply: { kind: "answer", text: answer.text, references }, lang: rules.lang, engine: "llm" };
+      return {
+        reply: { kind: "answer", text: answer.text, references, requestLocation: answer.request_location && !hasLocation && !rules.tags.zip },
+        lang: rules.lang,
+        engine: "llm",
+      };
     }
     if (search) {
       return {

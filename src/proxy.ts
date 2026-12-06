@@ -37,14 +37,14 @@ function contentSecurityPolicy(nonce: string): string {
   return directives.join("; ");
 }
 
-function applyBaseHeaders(response: NextResponse): void {
+function applyBaseHeaders(response: NextResponse, allowMicrophone = false): void {
   const h = response.headers;
   h.set("X-Content-Type-Options", "nosniff");
   h.set("X-Frame-Options", "DENY");
   // Never tell another site (maps, an organizer's website) which listing the resident was viewing.
   h.set("Referrer-Policy", "no-referrer");
-  // Location may be requested by FoodLink itself and by nothing embedded in it.
-  h.set("Permissions-Policy", "geolocation=(self), camera=(), microphone=(), payment=(), usb=()");
+  // Same-origin pages may navigate to chat without reloading the document.
+  h.set("Permissions-Policy", `geolocation=(self), camera=(), microphone=${allowMicrophone ? "(self)" : "()"}, payment=(), usb=()`);
   h.set("Cross-Origin-Opener-Policy", "same-origin");
   h.set("X-DNS-Prefetch-Control", "off");
   if (BEHIND_HTTPS_PROXY) {
@@ -77,7 +77,7 @@ export function proxy(request: NextRequest): NextResponse {
   requestHeaders.set("Content-Security-Policy", csp);
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  applyBaseHeaders(response);
+  applyBaseHeaders(response, true);
   response.headers.set("Content-Security-Policy", csp);
   return response;
 }

@@ -5,10 +5,11 @@
 // - closest results shown in manageable batches
 // - map always represents exactly the locations currently visible in the list
 
-import { Bot, ChevronLeft, Compass, Phone, Search, Send, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
+import { Bot, ChevronLeft, Compass, LocateFixed, Phone, Search, Send, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { MAX_REQUEST_CHARS } from "@/lib/ai/redact";
 import { telUrl } from "@/lib/format";
 import type { Key } from "@/lib/i18n/dictionary";
 import { ASK_HISTORY_LIMIT, ASK_REFERENCE_LIMIT, ASK_REPLY_LENGTH, type AskTurn, type Audience, type ListingView, type Offer, type SearchTags } from "@/lib/types";
@@ -46,6 +47,7 @@ interface ChatTurn extends AskTurn {
   labels: string[];
   showTransitNote: boolean;
   references: Array<Pick<ListingView, "id" | "name">>;
+  requestLocation: boolean;
 }
 
 interface RankedResult {
@@ -143,9 +145,11 @@ function rankResults(matches: ListingView[], unconfirmed: ListingView[], hasOrig
 }
 
 export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const s = useSearch();
   const [draft, setDraft] = useState("");
+  const [locating, setLocating] = useState(false);
+  const [locationFailed, setLocationFailed] = useState(false);
   const [view, setView] = useState<"list" | "map">("list");
   const [activeListingId, setActiveListingId] = useState<string | null>(null);
   const [focusedListingId, setFocusedListingId] = useState<string | null>(null);
@@ -205,6 +209,7 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
         labels: s.reply ? [] : selectedLabels(s.tags, t),
         showTransitNote: reply.showTransitNote,
         references: s.reply?.kind === "answer" ? s.reply.references : [],
+        requestLocation: s.reply?.kind === "answer" ? !!s.reply.requestLocation : !s.reply && !s.origin && s.matches.length > 0,
       },
     ]);
     capturedTurnRef.current = s.queryId;
@@ -214,11 +219,8 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [turns.length, s.status]);
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const text = draft.trim();
-    if (!text || s.status === "parsing" || s.status === "searching") return;
-    setDraft("");
+  function askInChat(text: string) {
+    setLocationFailed(false);
     const history = turns.slice(-ASK_HISTORY_LIMIT).map(({ question, answer }) => ({
       question,
       answer: answer.slice(0, ASK_REPLY_LENGTH),
@@ -227,6 +229,23 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
       history,
       listingIds: visibleListings.slice(0, ASK_REFERENCE_LIMIT).map(({ id }) => id),
     });
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text || locating || s.status === "parsing" || s.status === "searching") return;
+    setDraft("");
+    askInChat(text);
+  }
+
+  async function locateForChat() {
+    setLocationFailed(false);
+    setLocating(true);
+    const found = await s.locate();
+    setLocating(false);
+    if (found) askInChat(t("chat.nearMe"));
+    else setLocationFailed(true);
   }
 
   const busy = s.status === "parsing" || s.status === "searching" || s.status === "idle";
@@ -487,6 +506,20 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
                   {turn.showTransitNote && (
                     <p className="mt-2 text-[11px] leading-relaxed text-muted">{t("ai.reply.transit")}</p>
                   )}
+                  {turn.requestLocation && turn.id === s.queryId && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void locateForChat()}
+                        disabled={locating || busy}
+                        className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-full border border-ai-line bg-paper px-3 text-xs font-bold text-ai-dark disabled:opacity-50"
+                      >
+                        <LocateFixed className="h-4 w-4" aria-hidden />
+                        {t(locating ? "home.location.working" : "home.location.use")}
+                      </button>
+                      {locationFailed && <p role="status" className="mt-1 text-xs text-muted">{t("home.location.denied")}</p>}
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -526,28 +559,25 @@ export function ResultsScreen({ foodLinePhone }: { foodLinePhone: string }) {
               id="ask-followup"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              maxLength={280}
+              maxLength={MAX_REQUEST_CHARS}
               autoComplete="off"
               enterKeyHint="send"
               placeholder={t("chat.followup")}
               className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-muted"
             />
             <VoiceInputButton
-              lang={lang}
-              onTranscript={(text) => setDraft((current) => (current.trim() ? `${current.trim()} ${text}` : text))}
-              label={t("voice.start")}
-              listeningLabel={t("voice.listening")}
-              unavailableLabel={t("voice.unavailable")}
+              onTranscript={(text) => setDraft((current) => `${current.trim()} ${text}`.trim().slice(0, MAX_REQUEST_CHARS))}
             />
             <button
               type="submit"
-              disabled={!draft.trim() || busy}
+              disabled={!draft.trim() || busy || locating}
               aria-label={t("chat.send")}
               className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ai text-white transition hover:bg-ai-dark disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Send className="h-4 w-4" aria-hidden />
             </button>
           </div>
+          <p className="mt-2 px-1 text-xs text-muted">{t("voice.notice")}</p>
         </form>
       </section>
 
