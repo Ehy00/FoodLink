@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { postJson } from "@/lib/client-api";
+import { MAX_REQUEST_CHARS } from "@/lib/ai/redact";
 import type { EventView } from "@/lib/db/listings";
 import { telUrl } from "@/lib/format";
 import type { Key } from "@/lib/i18n/dictionary";
@@ -27,7 +28,7 @@ const QUICK_FILTERS: Array<{ key: Key; apply: (t: SearchTags) => SearchTags }> =
 ];
 
 export function HomeScreen({ foodLinePhone, mapListings }: { foodLinePhone: string; mapListings: ListingView[] }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const router = useRouter();
   const search = useSearch();
   const [zip, setZip] = useState(search.tags.zip ?? "");
@@ -152,7 +153,7 @@ export function HomeScreen({ foodLinePhone, mapListings }: { foodLinePhone: stri
         )}
       </div>
 
-      <form onSubmit={submitQuestion} className="interactive-card relative overflow-hidden rounded-2xl border border-ai-line bg-ai-soft/90 p-4 shadow-card backdrop-blur">
+      <form onSubmit={submitQuestion} className="interactive-card relative rounded-2xl border border-ai-line bg-ai-soft/90 p-4 shadow-card backdrop-blur">
         <label htmlFor="ask" className="flex flex-wrap items-center gap-2">
           <Sparkles className="h-5 w-5 text-ai" aria-hidden />
           <span className="font-display text-[15px] font-semibold text-ai-dark">{t("home.ask.title")}</span>
@@ -165,18 +166,14 @@ export function HomeScreen({ foodLinePhone, mapListings }: { foodLinePhone: stri
             name="ask"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            maxLength={280}
+            maxLength={MAX_REQUEST_CHARS}
             autoComplete="off"
             enterKeyHint="search"
             placeholder={`“${t("home.ask.placeholder")}”`}
             className="min-h-11 w-full bg-transparent text-base text-ink placeholder:text-muted"
           />
           <VoiceInputButton
-            lang={lang}
-            onTranscript={(text) => setQuestion((current) => (current.trim() ? `${current.trim()} ${text}` : text))}
-            label={t("voice.start")}
-            listeningLabel={t("voice.listening")}
-            unavailableLabel={t("voice.unavailable")}
+            onTranscript={(text) => setQuestion((current) => `${current.trim()} ${text}`.trim().slice(0, MAX_REQUEST_CHARS))}
           />
           <button
             type="submit"
@@ -186,6 +183,7 @@ export function HomeScreen({ foodLinePhone, mapListings }: { foodLinePhone: stri
             <ArrowRight className="h-5 w-5" aria-hidden />
           </button>
         </div>
+        <p className="mt-2 text-xs text-muted">{t("voice.notice")}</p>
       </form>
 
       <div className="no-scrollbar flex gap-2 overflow-x-auto md:col-span-2">

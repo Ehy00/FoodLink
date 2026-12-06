@@ -30,7 +30,7 @@ function content(lang: Lang): Section[] {
       {
         icon: Sparkles,
         title: "La IA está para ayudarte",
-        body: "El proveedor de IA recibe tu pregunta y hasta tres intercambios recientes para responder. FoodLink oculta datos como correos, teléfonos y direcciones en esos mensajes. Evita escribir nombres u otros datos personales.",
+        body: "El proveedor de IA recibe tu pregunta y hasta tres intercambios recientes. FoodLink oculta datos como correos, teléfonos y direcciones en esos mensajes. Si usas el micrófono, OpenAI recibe una grabación corta para convertirla en texto. FoodLink no guarda el audio. Evita incluir datos personales.",
       },
     ];
   }
@@ -54,7 +54,7 @@ function content(lang: Lang): Section[] {
     {
       icon: Sparkles,
       title: "AI is here to help",
-      body: "The AI provider receives your question and up to three recent exchanges to answer it. FoodLink masks details like emails, phone numbers, and street addresses in those messages. Please leave out names and other personal details.",
+      body: "The AI provider receives your question and up to three recent exchanges. FoodLink masks details like emails, phone numbers, and street addresses in those messages. If you use the microphone, OpenAI receives a short recording to turn it into text. FoodLink does not save the recording. Please leave out personal details.",
     },
   ];
 }

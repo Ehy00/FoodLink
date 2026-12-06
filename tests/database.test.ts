@@ -75,6 +75,37 @@ describe("Ask FoodLink conversation", () => {
     body: JSON.stringify({ previousTags: null, continueConversation: false, origin: null, ...body }),
   }));
 
+  it.each([
+    "Can you really help me find food?",
+    "I’m hungry and tired",
+    "I need help",
+  ])("guides a resident who says %s before they share a location", async (text) => {
+    const fillForm = vi.fn();
+    setLlmClientForTests({ fillForm });
+    const response = await ask({ text });
+    const body = await response.json();
+    expect(body.reply).toMatchObject({ kind: "answer", requestLocation: true });
+    expect(body.reply.text).toMatch(/what city or ZIP code/i);
+    expect(body.matches).toBeUndefined();
+    expect(fillForm).not.toHaveBeenCalled();
+  });
+
+  it("uses a city or device location to find food after a short help request", async () => {
+    const response = await ask({
+      text: "Decatur",
+      continueConversation: true,
+      history: [{ question: "I’m hungry and tired", answer: "What city or ZIP code are you in?" }],
+    });
+    let body = await response.json();
+    expect(body.tags.zip).toBe("35601");
+    expect(body.matches[0].city).toBe("Decatur");
+
+    const nearby = await ask({ text: "I need help", origin: zipToPoint("35611") });
+    body = await nearby.json();
+    expect(body.originKind).toBe("device");
+    expect(body.matches[0].city).toBe("Athens");
+  });
+
   it("returns a direct answer to an ordinary question without running a broad food search", async () => {
     const text = "Saturn is the planet best known for its rings.";
     setLlmClientForTests({
