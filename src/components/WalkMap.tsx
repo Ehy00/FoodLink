@@ -4,19 +4,20 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { LngLatBounds, Map, NavigationControl, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import type { Point } from "@/lib/geo";
-import { MAX_FIX_ERROR_METERS, type WalkingRoute, type WalkPosition } from "@/lib/walking";
+import { MAX_FIX_ERROR_METERS, type DirectionsRoute, type WalkPosition } from "@/lib/walking";
 import { useI18n } from "./I18nProvider";
 
 type Props = {
   destination: Point;
-  route: WalkingRoute | null;
+  route: DirectionsRoute | null;
   position: WalkPosition | null;
   tilted: boolean;
   following: boolean;
   onPan: () => void;
+  label: string;
 };
 
-export default function WalkMap({ destination, route, position, tilted, following, onPan }: Props) {
+export default function WalkMap({ destination, route, position, tilted, following, onPan, label }: Props) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<Map | null>(null);
@@ -156,7 +157,7 @@ export default function WalkMap({ destination, route, position, tilted, followin
 
   return (
     <div className="relative h-[min(57dvh,560px)] min-h-64 overflow-hidden rounded-2xl border border-line bg-mint shadow-card">
-      <div ref={container} className="h-full w-full" aria-label={t("walk.map")} />
+      <div ref={container} className="h-full w-full" aria-label={label} />
       {status !== "ready" && (
         <p role="status" className="absolute inset-x-4 bottom-7 rounded-xl bg-paper p-3 text-center text-sm font-medium text-ink">
           {t(status === "error" ? "walk.mapError" : "walk.mapLoading")}

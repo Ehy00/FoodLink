@@ -2,7 +2,7 @@
 
 // Step 3 of the resident journey: everything needed to actually get food.
 
-import { Accessibility, ChevronLeft, Clock, IdCard, MapPin, PersonStanding, Share2, ShoppingBasket, TriangleAlert, User } from "lucide-react";
+import { Accessibility, CarFront, ChevronLeft, Clock, IdCard, MapPin, PersonStanding, Share2, ShoppingBasket, TriangleAlert, User } from "lucide-react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -167,13 +167,22 @@ export function ListingDetail({ listing, sourceCheck }: {
           />
         </div>
 
-        <Link
-          href={`/listing/${listing.id}/walk`}
-          className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-ai px-4 font-bold text-white hover:bg-ai-dark"
-        >
-          <PersonStanding className="h-5 w-5" aria-hidden />
-          {t("walk.title")}
-        </Link>
+        <div className="grid grid-cols-2 gap-2">
+          <Link
+            href={`/listing/${listing.id}/walk`}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-ai px-4 text-center font-bold text-white hover:bg-ai-dark"
+          >
+            <PersonStanding className="h-5 w-5 shrink-0" aria-hidden />
+            {t("walk.title")}
+          </Link>
+          <Link
+            href={`/listing/${listing.id}/drive`}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-ai-line bg-ai-soft px-4 text-center font-bold text-ai-dark hover:bg-paper"
+          >
+            <CarFront className="h-5 w-5 shrink-0" aria-hidden />
+            {t("drive.title")}
+          </Link>
+        </div>
         <ActionButtons listing={listing} size="lg" />
 
         <ConfirmBox listingId={listing.id} />

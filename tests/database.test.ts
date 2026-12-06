@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as askFoodLink } from "@/app/api/ask/route";
+import { POST as previewDrive } from "@/app/api/driving-route/route";
+import { POST as previewWalk } from "@/app/api/walking-route/route";
 import { setLlmClientForTests } from "@/lib/ai/llm";
 import { query, queryOne, run, useDatabaseForTests } from "@/lib/db/client";
 import { SEED_LISTINGS } from "@/data/seed-listings";
@@ -65,6 +67,44 @@ beforeAll(async () => {
 });
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("driving and walking previews", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  function routeRequest(zip: string) {
+    return new Request("http://foodlink.test/api/route", {
+      method: "POST",
+      headers: { origin: "http://foodlink.test", host: "foodlink.test", "content-type": "application/json" },
+      body: JSON.stringify({ listingId: "manna-house", origin: zipToPoint(zip) }),
+    });
+  }
+
+  it("uses the driving profile for a cross-city trip while retaining the walking limit", async () => {
+    vi.stubEnv("OPENROUTESERVICE_API_KEY", "test-key");
+    const coordinates = [[-86.979, 34.606], [-86.654, 34.658], [-86.5869, 34.714]];
+    const provider = vi.fn().mockImplementation(() => Response.json({
+      features: [{ geometry: { type: "LineString", coordinates }, properties: { summary: { distance: 47_800, duration: 2_160 } } }],
+    }));
+    vi.stubGlobal("fetch", provider);
+
+    const drive = await previewDrive(routeRequest("35601"));
+    expect(drive.status).toBe(200);
+    expect(await drive.json()).toEqual({ coordinates, distanceMeters: 47_800, durationSeconds: 2_160 });
+    expect(provider.mock.calls[0][0]).toContain("/directions/driving-car/geojson");
+    expect(JSON.parse(provider.mock.calls[0][1].body).coordinates[0]).toEqual([-86.979, 34.606]);
+
+    const longWalk = await previewWalk(routeRequest("35601"));
+    expect(longWalk.status).toBe(422);
+    expect(provider).toHaveBeenCalledTimes(1);
+
+    const localWalk = await previewWalk(routeRequest("35805"));
+    expect(localWalk.status).toBe(200);
+    expect(provider.mock.calls[1][0]).toContain("/directions/foot-walking/geojson");
+  });
+});
 
 describe("Ask FoodLink conversation", () => {
   afterEach(() => setLlmClientForTests(undefined));

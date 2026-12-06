@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { LiveWalk } from "@/components/LiveWalk";
+import { ListingRoute } from "@/components/ListingRoute";
 import { getListingView } from "@/lib/db/listings";
 import { idParam } from "@/lib/validation";
 
@@ -8,5 +8,5 @@ export default async function WalkPage({ params }: PageProps<"/listing/[id]/walk
   if (!id.success) notFound();
   const listing = await getListingView(id.data);
   if (!listing) notFound();
-  return <LiveWalk key={listing.id} listing={listing} />;
+  return <ListingRoute key={listing.id} listing={listing} mode="walk" />;
 }

@@ -4,7 +4,9 @@ export const MAX_FIX_ERROR_METERS = 50;
 
 export type WalkCoordinate = [lng: number, lat: number];
 
-export interface WalkingRoute {
+export type RouteMode = "walk" | "drive";
+
+export interface DirectionsRoute {
   coordinates: WalkCoordinate[];
   distanceMeters: number;
   durationSeconds: number;
