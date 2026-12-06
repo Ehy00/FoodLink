@@ -6,10 +6,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, postJson } from "@/lib/client-api";
 import { directionsUrl } from "@/lib/format";
-import { haversineMiles, isInPilotBounds, zipToPoint, type Point } from "@/lib/geo";
+import { coarsen, haversineMiles, isInPilotBounds, zipToPoint, type Point } from "@/lib/geo";
 import type { Key } from "@/lib/i18n/dictionary";
 import type { ListingView } from "@/lib/types";
-import { distanceFromRoute, MAX_FIX_ERROR_METERS, type WalkingRoute, type WalkPosition } from "@/lib/walking";
+import { distanceFromRoute, MAX_FIX_ERROR_METERS, type DirectionsRoute, type RouteMode, type WalkPosition } from "@/lib/walking";
 import { useI18n } from "./I18nProvider";
 import { useSearch } from "./SearchProvider";
 
@@ -24,11 +24,12 @@ const MAX_ESTIMATE_METERS = 2_500;
 const MAX_ESTIMATE_ROUTE_METERS = 1_000;
 type RouteOrigin = "zip" | "estimate" | "live";
 
-export function LiveWalk({ listing }: { listing: ListingView }) {
+export function ListingRoute({ listing, mode }: { listing: ListingView; mode: RouteMode }) {
   const { t, lang } = useI18n();
   const { tags } = useSearch();
+  const driving = mode === "drive";
   const [zip, setZip] = useState(tags.zip ?? "");
-  const [route, setRoute] = useState<WalkingRoute | null>(null);
+  const [route, setRoute] = useState<DirectionsRoute | null>(null);
   const [routeOrigin, setRouteOrigin] = useState<RouteOrigin>("zip");
   const [position, setPosition] = useState<WalkPosition | null>(null);
   const [walking, setWalking] = useState(false);
@@ -37,9 +38,10 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
   const [offRoute, setOffRoute] = useState(false);
   const [weakSignal, setWeakSignal] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [error, setError] = useState<Key | null>(null);
   const requestId = useRef(0);
-  const routeRef = useRef<WalkingRoute | null>(null);
+  const routeRef = useRef<DirectionsRoute | null>(null);
   const { id, lat, lng } = listing;
 
   const invalidateRouteRequest = useCallback(() => { requestId.current++; }, []);
@@ -50,7 +52,7 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
     setBusy(true);
     setError(null);
     try {
-      const next = await postJson<WalkingRoute>("/api/walking-route", {
+      const next = await postJson<DirectionsRoute>(driving ? "/api/driving-route" : "/api/walking-route", {
         listingId: id,
         origin: { lat: origin.lat, lng: origin.lng },
       });
@@ -61,19 +63,20 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
       setOffRoute(false);
     } catch (reason) {
       if (current === requestId.current) {
-        setError(reason instanceof ApiError && reason.status === 422 ? "walk.noRoute" : "walk.routeError");
+        const noRoute = reason instanceof ApiError && reason.status === 422;
+        setError(driving ? (noRoute ? "drive.noRoute" : "drive.routeError") : (noRoute ? "walk.noRoute" : "walk.routeError"));
       }
     } finally {
       if (current === requestId.current) setBusy(false);
     }
-  }, [id]);
+  }, [driving, id]);
 
   useEffect(() => {
     if (!walking) return;
     let active = true;
     let firstFix = true;
     let offRouteFixes = 0;
-    let comparedRoute: WalkingRoute | null = null;
+    let comparedRoute: DirectionsRoute | null = null;
     let previous: WalkPosition | null = null;
     const tracker = navigator.geolocation.watchPosition(
       ({ coords }) => {
@@ -145,12 +148,41 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
 
   function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || locating) return;
     const origin = zipToPoint(zip.trim());
     if (!origin) {
       setError("walk.zipError");
       return;
     }
     void loadRoute(origin, "zip");
+  }
+
+  function previewFromDevice() {
+    if (!navigator.geolocation) {
+      setError("drive.locationError");
+      return;
+    }
+    const current = ++requestId.current;
+    setLocating(true);
+    setError(null);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (current !== requestId.current) return;
+        setLocating(false);
+        const point = coarsen({ lat: coords.latitude, lng: coords.longitude });
+        if (coords.accuracy > MAX_ESTIMATE_ROUTE_METERS || !isInPilotBounds(point)) {
+          setError("drive.locationError");
+          return;
+        }
+        void loadRoute(point, "estimate");
+      },
+      () => {
+        if (current !== requestId.current) return;
+        setLocating(false);
+        setError("drive.locationError");
+      },
+      { maximumAge: 0, timeout: 8_000 },
+    );
   }
 
   function start() {
@@ -183,6 +215,7 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
 
   const estimate = position && weakSignal ? position : null;
   const atDestination = position && !weakSignal && haversineMiles(position, listing) * 1609.344 < Math.max(25, position.accuracy);
+  const routeMap = <WalkMap destination={listing} route={route} position={position} tilted={tilted} following={following} onPan={pauseFollow} label={t(driving ? "drive.map" : "walk.map")} />;
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-8 pt-5 sm:px-6">
@@ -191,7 +224,7 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
       </Link>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-semibold text-ink">{t("walk.title")}</h1>
+          <h1 className="font-display text-3xl font-semibold text-ink">{t(driving ? "drive.title" : "walk.title")}</h1>
           <p className="mt-1 font-bold text-ink">{listing.name}</p>
           <p className="flex items-center gap-1.5 text-sm text-muted">
             <MapPin className="h-4 w-4 shrink-0" aria-hidden /> {listing.address}, {listing.city}
@@ -202,11 +235,12 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
         </button>
       </header>
       {listing.geoApprox && <p className="rounded-xl bg-amber-soft px-4 py-2 text-sm text-ink">{t("walk.approx")}</p>}
-      <WalkMap destination={listing} route={route} position={position} tilted={tilted} following={following} onPan={pauseFollow} />
+      {!driving && routeMap}
       <div className="space-y-3 rounded-2xl border border-line bg-paper p-4 shadow-card">
         <div className="flex flex-wrap items-center gap-2" aria-live="polite">
-          {busy && <p className="text-sm text-muted">{t("walk.routing")}</p>}
-          {!busy && route && (
+          {locating && <p className="text-sm text-muted">{t("walk.locating")}</p>}
+          {busy && <p className="text-sm text-muted">{t(driving ? "drive.routing" : "walk.routing")}</p>}
+          {!busy && !locating && route && (
             <p className="inline-flex items-center gap-2 font-bold text-ink">
               <Route className="h-5 w-5 text-ai" aria-hidden />
               {t("walk.summary", {
@@ -260,23 +294,30 @@ export function LiveWalk({ listing }: { listing: ListingView }) {
                   required
                 />
               </label>
-              <button type="submit" className={secondary} disabled={busy}>{t("walk.preview")}</button>
+              <button type="submit" className={secondary} disabled={busy || locating}>{t(driving ? "drive.preview" : "walk.preview")}</button>
             </form>
-            <p className="text-sm text-muted">{t("walk.privacy")}</p>
-            <button type="button" className={primary} disabled={busy} onClick={start}>
-              <PersonStanding className="h-5 w-5" aria-hidden /> {t("walk.start")}
-            </button>
+            <p className="text-sm text-muted">{t(driving ? "drive.privacy" : "walk.privacy")}</p>
+            {driving ? (
+              <button type="button" className={primary} disabled={busy || locating} onClick={previewFromDevice}>
+                <LocateFixed className="h-5 w-5" aria-hidden /> {t("drive.useLocation")}
+              </button>
+            ) : (
+              <button type="button" className={primary} disabled={busy} onClick={start}>
+                <PersonStanding className="h-5 w-5" aria-hidden /> {t("walk.start")}
+              </button>
+            )}
           </>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
-          <a href={directionsUrl(listing) + "&travelmode=walking"} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-forest underline">
+          <a href={directionsUrl(listing) + (driving ? "&travelmode=driving" : "&travelmode=walking")} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-forest underline">
             <Navigation className="h-4 w-4" aria-hidden /> {t("walk.external")}
           </a>
           <a href="https://openrouteservice.org/" target="_blank" rel="noopener noreferrer" className="text-xs text-muted underline">
-            {t("walk.attribution")}
+            {t(driving ? "drive.attribution" : "walk.attribution")}
           </a>
         </div>
       </div>
+      {driving && routeMap}
     </div>
   );
 }

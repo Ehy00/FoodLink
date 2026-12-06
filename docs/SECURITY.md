@@ -11,7 +11,7 @@ This file lists each control, the threat it answers, and where it lives in the c
 | Resident search and chat text | Page memory only | Browser | Sent in a POST body. Chat may resend up to three recent exchanges for context. FoodLink never writes the text to a URL, log or database |
 | Optional voice recordings | No | | Short recordings are sent to OpenAI for transcription after the microphone is stopped. FoodLink discards the recording, and residents can review the text before sending it to chat |
 | Resident ZIP code | No | | Same. The Alerts tab keeps it in the phone's own storage only if the resident chooses |
-| Resident location | No | | Rounded to 3 decimals (about 110 m) for regular search. Live Walk keeps GPS updates in memory in the browser and sends the origin to openrouteservice for each requested route. |
+| Resident location | No | | Rounded to 3 decimals (about 110 m) for regular search and the optional Drive Preview location. Live Walk keeps GPS updates in browser memory. A route request sends its start and destination to openrouteservice. |
 | Resident identity, account, device ID | No | | There is no resident account system |
 | "Yes, I got food" | Yes | `confirmations` | Listing id and calendar day. No user, device or time of day |
 | "Report a problem" | Yes | `reports` | Listing id, reason, day, optional note with phone numbers and emails stripped |
